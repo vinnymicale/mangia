@@ -4,6 +4,7 @@ import { listPlanWeeks, slotKey, type PlanWeek, type PoolItem } from '@/lib/db/p
 import { daysOfWeek } from '@/lib/plan/dates'
 import { parsePlanWindow, MEALS } from './window'
 import WindowForm from './WindowForm'
+import ImportBox from './ImportBox'
 
 export const dynamic = 'force-dynamic'
 
@@ -107,6 +108,10 @@ export default async function PlanPage({
 
           <div className={cn(card, 'p-4')}>
             <Calendar week={week} />
+          </div>
+
+          <div className={cn(card, 'p-4')}>
+            <ImportBox weekStart={isoDate(week.weekStart)} />
           </div>
 
           <div className={cn(card, 'p-4')}>

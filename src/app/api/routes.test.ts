@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
+import { createTestDatabase } from '@/test/setupDb'
 
 vi.mock('@/lib/llm', () => ({
   getProvider: vi.fn(),
@@ -26,6 +27,10 @@ function post(url: string, body: unknown): Request {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
+}
+
+function del(url: string): Request {
+  return new Request(url, { method: 'DELETE' })
 }
 
 describe('POST /api/parse-ingredients', () => {
@@ -184,5 +189,107 @@ describe('POST /api/import', () => {
 
     expect(response.status).toBe(502)
     expect((await response.json()).error).toMatch(/timed out/)
+  })
+})
+
+describe('POST /api/plan/import', () => {
+  let planImport: typeof import('@/app/api/plan/import/route').POST
+  let db: typeof import('@/lib/db/client').db
+
+  const payload = {
+    version: 1,
+    route: 'api' as const,
+    exportedAt: '2026-11-26T00:00:00.000Z',
+    items: [
+      { name: 'Chicken Tikka Masala', quantity: 1, kind: 'recipe' as const },
+      { name: 'Blueberries', quantity: 2, kind: 'grocery' as const },
+    ],
+  }
+
+  function body(extra: Record<string, unknown>) {
+    return post('http://x/api/plan/import', { weekStart: '2026-11-23', payload, ...extra })
+  }
+
+  let cleanup: () => void
+
+  // The db singleton binds DATABASE_URL at construction, so the URL has to be
+  // set before anything imports the client module.
+  beforeAll(() => {
+    const testDb = createTestDatabase()
+    process.env.DATABASE_URL = testDb.url
+    cleanup = testDb.cleanup
+  })
+
+  beforeAll(async () => {
+    ;({ POST: planImport } = await import('@/app/api/plan/import/route'))
+    ;({ db } = await import('@/lib/db/client'))
+  })
+
+  afterAll(() => cleanup())
+
+  beforeEach(async () => {
+    await db.planSlot.deleteMany()
+    await db.planItem.deleteMany()
+  })
+
+  it('previews without writing anything', async () => {
+    const response = await planImport(body({}))
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.route).toBe('api')
+    expect(json.items).toHaveLength(2)
+    expect(json.counts).toMatchObject({ recipe: 1, grocery: 1 })
+    expect(await db.planItem.count()).toBe(0)
+  })
+
+  it('commits the pool when asked', async () => {
+    const response = await planImport(body({ commit: true }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ created: 2, updated: 0 })
+    expect(await db.planItem.count()).toBe(2)
+  })
+
+  it('updates rather than duplicates on re-import', async () => {
+    await planImport(body({ commit: true }))
+    const again = await planImport(body({ commit: true }))
+    expect(await again.json()).toEqual({ created: 0, updated: 2 })
+    expect(await db.planItem.count()).toBe(2)
+  })
+
+  it('snaps a mid-week weekStart to its Monday', async () => {
+    await planImport(post('http://x/api/plan/import', {
+      weekStart: '2026-11-26',
+      payload,
+      commit: true,
+    }))
+    const row = await db.planItem.findFirst()
+    expect(row?.weekStart.toISOString()).toBe('2026-11-23T00:00:00.000Z')
+  })
+
+  it('rejects a bad weekStart', async () => {
+    const response = await planImport(body({ weekStart: 'banana' }))
+    expect(response.status).toBe(400)
+    expect(await db.planItem.count()).toBe(0)
+  })
+
+  // Review Focus 2: valid JSON that isn't a bookmarklet export must be
+  // rejected with a message, and must never save a partial week.
+  it.each([
+    'not json at all',
+    '{',
+    '{}',
+    '[]',
+    JSON.stringify({ title: 'A recipe', ingredients: [] }),
+  ])('rejects %s without writing', async (raw) => {
+    const response = await planImport(
+      new Request('http://x/api/plan/import', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: raw,
+      }),
+    )
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBeTruthy()
+    expect(await db.planItem.count()).toBe(0)
   })
 })
