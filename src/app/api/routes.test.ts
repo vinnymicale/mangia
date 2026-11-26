@@ -32,6 +32,19 @@ function post(url: string, body: unknown): Request {
 function del(url: string): Request {
   return new Request(url, { method: 'DELETE' })
 }
+let cleanup: () => void
+
+// The db singleton binds DATABASE_URL at construction, once for the whole
+// file, so there is exactly one test database and one cleanup here. Creating a
+// second one per describe unlinks the live file: SQLITE_READONLY_DBMOVED.
+beforeAll(() => {
+  const testDb = createTestDatabase()
+  process.env.DATABASE_URL = testDb.url
+  cleanup = testDb.cleanup
+})
+
+afterAll(() => cleanup())
+
 
 describe('POST /api/parse-ingredients', () => {
   it('parses a blob without calling the LLM', async () => {
@@ -210,22 +223,10 @@ describe('POST /api/plan/import', () => {
     return post('http://x/api/plan/import', { weekStart: '2026-11-23', payload, ...extra })
   }
 
-  let cleanup: () => void
-
-  // The db singleton binds DATABASE_URL at construction, so the URL has to be
-  // set before anything imports the client module.
-  beforeAll(() => {
-    const testDb = createTestDatabase()
-    process.env.DATABASE_URL = testDb.url
-    cleanup = testDb.cleanup
-  })
-
   beforeAll(async () => {
     ;({ POST: planImport } = await import('@/app/api/plan/import/route'))
     ;({ db } = await import('@/lib/db/client'))
   })
-
-  afterAll(() => cleanup())
 
   beforeEach(async () => {
     await db.planSlot.deleteMany()
@@ -291,5 +292,280 @@ describe('POST /api/plan/import', () => {
     expect(response.status).toBe(400)
     expect((await response.json()).error).toBeTruthy()
     expect(await db.planItem.count()).toBe(0)
+  })
+})
+
+describe('plan item, slot and search routes', () => {
+  let createItem: typeof import('@/app/api/plan/items/route').POST
+  let deleteItem: typeof import('@/app/api/plan/items/[id]/route').DELETE
+  let createSlot: typeof import('@/app/api/plan/slots/route').POST
+  let clearWindowRoute: typeof import('@/app/api/plan/slots/route').DELETE
+  let moveSlotRoute: typeof import('@/app/api/plan/slots/[id]/route').PATCH
+  let deleteSlotRoute: typeof import('@/app/api/plan/slots/[id]/route').DELETE
+  let clearDayRoute: typeof import('@/app/api/plan/days/[date]/route').DELETE
+  let searchRoute: typeof import('@/app/api/plan/search/route').GET
+  let db: typeof import('@/lib/db/client').db
+
+  beforeAll(async () => {
+    ;({ POST: createItem } = await import('@/app/api/plan/items/route'))
+    ;({ DELETE: deleteItem } = await import('@/app/api/plan/items/[id]/route'))
+    ;({ POST: createSlot, DELETE: clearWindowRoute } = await import('@/app/api/plan/slots/route'))
+    ;({ PATCH: moveSlotRoute, DELETE: deleteSlotRoute } = await import(
+      '@/app/api/plan/slots/[id]/route'
+    ))
+    ;({ DELETE: clearDayRoute } = await import('@/app/api/plan/days/[date]/route'))
+    ;({ GET: searchRoute } = await import('@/app/api/plan/search/route'))
+    ;({ db } = await import('@/lib/db/client'))
+  })
+
+  beforeEach(async () => {
+    await db.planSlot.deleteMany()
+    await db.planItem.deleteMany()
+  })
+
+  const item = {
+    weekStart: '2026-11-23',
+    name: 'Chicken Tikka Masala',
+    kind: 'recipe',
+    source: 'mangia',
+  }
+
+  async function makeItem(extra: Record<string, unknown> = {}) {
+    const response = await createItem(post('http://x/api/plan/items', { ...item, ...extra }))
+    expect(response.status).toBe(201)
+    return (await response.json()) as { id: string; name: string }
+  }
+
+  async function makeSlot(date = '2026-11-24', meal = 'dinner') {
+    const created = await makeItem()
+    const response = await createSlot(
+      post('http://x/api/plan/slots', { itemId: created.id, date, meal }),
+    )
+    expect(response.status).toBe(201)
+    return (await response.json()) as { id: string; itemId: string }
+  }
+
+  it('creates a pool item', async () => {
+    const created = await makeItem()
+    expect(created.name).toBe('Chicken Tikka Masala')
+    expect(await db.planItem.count()).toBe(1)
+  })
+
+  it('snaps a mid-week weekStart to its Monday', async () => {
+    const created = await makeItem({ weekStart: '2026-11-26' })
+    const row = await db.planItem.findUniqueOrThrow({ where: { id: created.id } })
+    expect(row.weekStart.toISOString()).toBe('2026-11-23T00:00:00.000Z')
+  })
+
+  it('rejects a body that is not JSON', async () => {
+    const response = await createItem(
+      new Request('http://x/api/plan/items', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: 'nope',
+      }),
+    )
+    expect(response.status).toBe(400)
+    expect(await db.planItem.count()).toBe(0)
+  })
+
+  // Review Focus 4: a value outside a closed set must be refused at the
+  // boundary rather than stored as something nothing renders.
+  it.each([
+    { kind: 'dessert' },
+    { source: 'tesco' },
+    { name: '' },
+    { weekStart: 'banana' },
+  ])('rejects %o', async (bad) => {
+    const response = await createItem(post('http://x/api/plan/items', { ...item, ...bad }))
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBeTruthy()
+    expect(await db.planItem.count()).toBe(0)
+  })
+
+  it('deletes a pool item', async () => {
+    const created = await makeItem()
+    const response = await deleteItem(del(`http://x/api/plan/items/${created.id}`), {
+      params: Promise.resolve({ id: created.id }),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+    expect(await db.planItem.count()).toBe(0)
+  })
+
+  it('deleting a pool item takes its slots with it', async () => {
+    const slot = await makeSlot()
+    await deleteItem(del(`http://x/api/plan/items/${slot.itemId}`), {
+      params: Promise.resolve({ id: slot.itemId }),
+    })
+    expect(await db.planSlot.count()).toBe(0)
+  })
+
+  it('assigns an item to a slot', async () => {
+    const slot = await makeSlot()
+    expect(slot.id).toBeTruthy()
+    expect(await db.planSlot.count()).toBe(1)
+  })
+
+  it('appends a second item to the same slot', async () => {
+    await makeSlot()
+    const second = await makeSlot()
+    const row = await db.planSlot.findUniqueOrThrow({ where: { id: second.id } })
+    expect(row.sortOrder).toBe(1)
+  })
+
+  it.each(['brunch', '', 'DINNER'])('rejects the meal %p', async (meal) => {
+    const created = await makeItem()
+    const response = await createSlot(
+      post('http://x/api/plan/slots', { itemId: created.id, date: '2026-11-24', meal }),
+    )
+    expect(response.status).toBe(400)
+    expect(await db.planSlot.count()).toBe(0)
+  })
+
+  it('rejects a slot date that is not a date', async () => {
+    const created = await makeItem()
+    const response = await createSlot(
+      post('http://x/api/plan/slots', { itemId: created.id, date: 'banana', meal: 'dinner' }),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects a slot for an item that is gone', async () => {
+    const response = await createSlot(
+      post('http://x/api/plan/slots', { itemId: 'nope', date: '2026-11-24', meal: 'dinner' }),
+    )
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBeTruthy()
+  })
+
+  it('moves a slot to another day and meal', async () => {
+    const slot = await makeSlot()
+    const response = await moveSlotRoute(
+      new Request(`http://x/api/plan/slots/${slot.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ date: '2026-11-25', meal: 'lunch' }),
+      }),
+      { params: Promise.resolve({ id: slot.id }) },
+    )
+    expect(response.status).toBe(200)
+    const row = await db.planSlot.findUniqueOrThrow({ where: { id: slot.id } })
+    expect(row.date.toISOString()).toBe('2026-11-25T00:00:00.000Z')
+    expect(row.meal).toBe('lunch')
+  })
+
+  it('404s when moving a slot that is gone', async () => {
+    const response = await moveSlotRoute(
+      new Request('http://x/api/plan/slots/nope', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ date: '2026-11-25', meal: 'lunch' }),
+      }),
+      { params: Promise.resolve({ id: 'nope' }) },
+    )
+    expect(response.status).toBe(404)
+  })
+
+  it('rejects a move to a meal outside the set', async () => {
+    const slot = await makeSlot()
+    const response = await moveSlotRoute(
+      new Request(`http://x/api/plan/slots/${slot.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ date: '2026-11-25', meal: 'brunch' }),
+      }),
+      { params: Promise.resolve({ id: slot.id }) },
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('unassigns a slot without touching the pool', async () => {
+    const slot = await makeSlot()
+    const response = await deleteSlotRoute(del(`http://x/api/plan/slots/${slot.id}`), {
+      params: Promise.resolve({ id: slot.id }),
+    })
+    expect(await response.json()).toEqual({ ok: true })
+    expect(await db.planSlot.count()).toBe(0)
+    expect(await db.planItem.count()).toBe(1)
+  })
+
+  it('clears one day', async () => {
+    await makeSlot('2026-11-24')
+    await makeSlot('2026-11-25')
+    const response = await clearDayRoute(del('http://x/api/plan/days/2026-11-24'), {
+      params: Promise.resolve({ date: '2026-11-24' }),
+    })
+    expect(await response.json()).toEqual({ cleared: 1 })
+    expect(await db.planSlot.count()).toBe(1)
+  })
+
+  // Review Focus 5: an empty clear is a success that reports zero, not a 404.
+  it('clearing an empty day reports zero', async () => {
+    const response = await clearDayRoute(del('http://x/api/plan/days/2026-12-25'), {
+      params: Promise.resolve({ date: '2026-12-25' }),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ cleared: 0 })
+  })
+
+  it('rejects a day that is not a date', async () => {
+    const response = await clearDayRoute(del('http://x/api/plan/days/banana'), {
+      params: Promise.resolve({ date: 'banana' }),
+    })
+    expect(response.status).toBe(400)
+  })
+
+  it('clears every planned day in the window', async () => {
+    await makeSlot('2026-11-24')
+    await makeSlot('2026-11-30')
+    const response = await clearWindowRoute(del('http://x/api/plan/slots?from=2026-11-23&weeks=2'))
+    expect(await response.json()).toEqual({ cleared: 2 })
+    expect(await db.planSlot.count()).toBe(0)
+    expect(await db.planItem.count()).toBe(2)
+  })
+
+  it('leaves a day outside the window alone', async () => {
+    await makeSlot('2026-11-24')
+    await makeSlot('2026-12-07')
+    const response = await clearWindowRoute(del('http://x/api/plan/slots?from=2026-11-23&weeks=2'))
+    expect(await response.json()).toEqual({ cleared: 1 })
+    expect(await db.planSlot.count()).toBe(1)
+  })
+
+  it('clearing an empty window reports zero', async () => {
+    const response = await clearWindowRoute(del('http://x/api/plan/slots?from=2026-11-23&weeks=2'))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ cleared: 0 })
+  })
+
+  it.each(['?from=banana&weeks=2', '?from=2026-11-23&weeks=0', '?from=2026-11-23&weeks=x'])(
+    'rejects the window %p',
+    async (query) => {
+      const response = await clearWindowRoute(del(`http://x/api/plan/slots${query}`))
+      expect(response.status).toBe(400)
+    },
+  )
+
+  it('returns nothing for an empty query', async () => {
+    const response = await searchRoute(new Request('http://x/api/plan/search?q='))
+    expect(await response.json()).toEqual({ results: [] })
+  })
+
+  it('returns names only for a match', async () => {
+    const { ensureFtsSchema } = await import('@/lib/db/search')
+    await ensureFtsSchema()
+    const recipe = await db.recipe.create({
+      data: { title: 'Lemon Risotto', instructions: 'Stir.' },
+    })
+    const response = await searchRoute(new Request('http://x/api/plan/search?q=risotto'))
+    const body = (await response.json()) as { results: { id: string; title: string }[] }
+    expect(body.results).toEqual([{ id: recipe.id, title: 'Lemon Risotto' }])
+    await db.recipe.deleteMany()
+  })
+
+  it('returns nothing when nothing matches', async () => {
+    const response = await searchRoute(new Request('http://x/api/plan/search?q=zzzzqqq'))
+    expect(await response.json()).toEqual({ results: [] })
   })
 })
