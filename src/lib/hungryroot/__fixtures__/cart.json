@@ -1,0 +1,25 @@
+{
+  "bundles": [
+    { "id": "b1", "pairing": { "name": "Creamy Mushroom + Greens Fusilli" }, "order_details": [] },
+    { "id": "b2", "pairing": { "name": "Chicken Shawarma Bowls" }, "order_details": [] },
+    { "id": "b3", "pairing": { "name": "Sweet Potato + Black Bean Tacos" }, "order_details": [] },
+    { "id": "b4", "pairing": { "name": "Lemon Herb Salmon + Asparagus" }, "order_details": [] },
+    { "id": "b5", "pairing": { "name": "Thai Peanut Noodles" }, "order_details": [] },
+    { "id": "b6", "pairing": { "name": "Beef + Broccoli Stir Fry" }, "order_details": [] },
+    { "id": "b7", "pairing": { "name": "Butternut Squash Risotto" }, "order_details": [] },
+    {
+      "id": "b8",
+      "pairing": null,
+      "order_details": [
+        { "product_id": "p1", "quantity": 1 },
+        { "product_id": "p2", "quantity": 2 },
+        { "product_id": "p3", "quantity": 1 }
+      ]
+    }
+  ],
+  "products": [
+    { "id": "p1", "name": "Chicken Tikka Masala", "is_meal": true },
+    { "id": "p2", "name": "Blueberries", "is_meal": false },
+    { "id": "p3", "name": "Sourdough Loaf", "is_meal": false }
+  ]
+}
