@@ -27,6 +27,7 @@ model Recipe {
   cookLogs          CookLog[]
   photo             RecipePhoto?
   nutritionOverride RecipeNutritionOverride?
+  planItems         PlanItem[]
 
   @@index([title])
   @@index([createdAt])
@@ -34,7 +35,6 @@ model Recipe {
 
 /**
  * The photo a recipe was read from, kept only when the cook asks for it.
- *
  * A row rather than a file on disk: the backup serialises the database to JSON
  * rather than copying the SQLite file, so a row travels with the backup and a
  * file in /data would silently not.
@@ -105,7 +105,6 @@ model Ingredient {
 /**
  * What 100 g of an ingredient contains, resolved once and shared by every
  * recipe that uses it. Sodium is mg, the rest grams.
- *
  * `source` is usda | ai | manual | none | unmatched. `none` is the cook saying
  * "leave it blank" and is never asked about again; `unmatched` is the app
  * having tried and failed, and shows as a gap. No row at all means nobody has
@@ -131,7 +130,6 @@ model IngredientNutrition {
 
 /**
  * How many grams one of `unit` of an ingredient weighs: "1 cup flour = 125 g".
- *
  * `unit` is canonical, or '' for a bare count ("2 onions"). The empty string
  * rather than null because SQLite treats NULLs as distinct in a unique index,
  * which would let the bare-count row be inserted twice; the data layer
@@ -244,4 +242,56 @@ model Setting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+/**
+ * A recipe name sitting in a week's pool, ready to be dropped onto a day.
+ * Scoped to a week rather than a date range so pools group the way the cook
+ * thinks: this week's shop, next week's shop.
+ */
+model PlanItem {
+  id        String   @id @default(cuid())
+  /// Monday of the week this pool belongs to, stored at UTC midnight. The
+  /// grouping key for the whole page.
+  weekStart DateTime
+  /// Always set, even when recipeId is. The plan stays readable after the
+  /// recipe it pointed at is deleted, and Hungryroot names have no recipe.
+  name      String
+  /// recipe | meal | grocery | manual. Hungryroot's own taxonomy is three-way
+  /// and flattening it would mean re-sorting every import by hand.
+  kind      String
+  /// mangia | hungryroot | manual. Kept so a broken import can be identified
+  /// and re-run without touching hand-typed entries.
+  source    String
+  /// Set only for an item added from Mangia's own library. A pointer, never a
+  /// copy: the pool shows the live title.
+  recipeId  String?
+  /// Hungryroot's quantity. Null for anything not imported.
+  quantity  Int?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  recipe Recipe?    @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  slots  PlanSlot[]
+
+  @@index([weekStart])
+}
+
+/**
+ * One pooled item assigned to one meal on one day.
+ */
+model PlanSlot {
+  id        String   @id @default(cuid())
+  /// The calendar day, at UTC midnight.
+  date      DateTime
+  /// breakfast | lunch | dinner.
+  meal      String
+  itemId    String
+  /// Several items can share a slot (a main and a side), so order matters.
+  sortOrder Int      @default(0)
+
+  item PlanItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([date])
+  @@index([itemId])
 }
