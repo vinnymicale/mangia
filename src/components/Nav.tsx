@@ -15,6 +15,7 @@ const LINKS = [
   { href: "/", label: "Recipes" },
   { href: "/pantry", label: "Pantry" },
   { href: "/lists", label: "Lists" },
+  { href: "/plan", label: "Plan" },
   { href: "/diary", label: "Diary" },
   { href: "/staples", label: "Staples" },
   { href: "/ingredients", label: "Ingredients" },
