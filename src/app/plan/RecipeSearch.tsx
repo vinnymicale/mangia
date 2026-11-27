@@ -82,7 +82,7 @@ export default function RecipeSearch({ weekStart }: { weekStart: string }) {
             {results.map((result) => (
               <li key={result.id}>
                 <button
-                  className="w-full py-1.5 text-left text-[14px] text-(--color-ink) hover:text-(--color-accent)"
+                  className="w-full cursor-pointer py-1.5 text-left text-[14px] text-(--color-ink) transition-colors hover:text-(--color-accent)"
                   type="button"
                   onClick={() =>
                     void add({

@@ -9,7 +9,10 @@ import { cn } from '@/lib/utils'
  */
 
 export const button = cva(
-  'inline-flex items-center justify-center gap-2 rounded-[7px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+  // cursor-pointer by hand: a <button> is cursor:default in the UA stylesheet
+  // and Tailwind's preflight does not override it, so without this nothing in
+  // the app reads as clickable on hover.
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-[7px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55',
   {
     variants: {
       variant: {
