@@ -126,8 +126,32 @@ export default function PlanBoard({
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-7">
-        {daysOfWeek(week.weekStart).map((day) => {
+      {/*
+        One row per day, not one column: a day column at this page's 1120px is
+        ~135px wide, which breaks "Creamy Mushroom + Greens Fusilli" over five
+        lines. As rows, the date sits in a narrow left gutter and the three
+        meals share the remaining width — ~230px each — and the week still
+        reads top-to-bottom at a glance. Below sm there is no room for four
+        columns, so a day stacks: heading, then its three meals.
+      */}
+      <div className="flex flex-col">
+        {/* The meal names only need saying once, above the columns. */}
+        <div
+          className="mb-2 hidden gap-2.5 sm:grid sm:grid-cols-[92px_repeat(3,minmax(0,1fr))]"
+          aria-hidden="true"
+        >
+          <span />
+          {MEALS.map((meal) => (
+            <span
+              key={meal}
+              className="text-[11px] uppercase tracking-[0.06em] text-(--color-ink-2)"
+            >
+              {meal}
+            </span>
+          ))}
+        </div>
+
+        {daysOfWeek(week.weekStart).map((day, index) => {
           const heading = dayHeading(day)
           return (
             <div
@@ -135,10 +159,16 @@ export default function PlanBoard({
               data-date={isoDate(day)}
               role="group"
               aria-label={heading}
-              className="space-y-2"
+              className={cn(
+                'grid grid-cols-1 items-stretch gap-2.5 py-2.5',
+                'sm:grid-cols-[92px_repeat(3,minmax(0,1fr))]',
+                // A rule between rows, and none above the first.
+                index > 0 && 'border-t border-(--color-border)',
+                index === 0 && 'pt-0',
+              )}
             >
-              <div className="flex items-center justify-between">
-                <h3 className="text-[13px] font-semibold text-(--color-ink)">{heading}</h3>
+              <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:items-start sm:gap-0.5 sm:pt-1">
+                <h3 className="text-[14px] font-bold text-(--color-ink)">{heading}</h3>
                 <DeleteButton
                   endpoint={`/api/plan/days/${isoDate(day)}`}
                   redirectTo={planHref(planWindow)}
@@ -158,8 +188,17 @@ export default function PlanBoard({
                     key={meal}
                     data-meal={meal}
                     className={cn(
-                      'rounded-[9px] border border-(--color-border)',
-                      selected !== null && 'hover:bg-(--color-surface-hi)',
+                      'rounded-[9px] border border-(--color-border) transition-colors',
+                      // Empty slots still need to be a visible drop target, and
+                      // a uniform floor keeps the three meals aligned across
+                      // the row however long the names in them run.
+                      'min-h-[64px]',
+                      // The slot only does something when there is a selection
+                      // to drop into it, so it only looks clickable then.
+                      selected !== null
+                        ? 'cursor-pointer border-dashed border-(--color-accent) hover:bg-(--color-accent-soft)'
+                        : 'cursor-default',
+                      drag !== null && 'border-dashed border-(--color-border-hi)',
                     )}
                     role="button"
                     tabIndex={0}
@@ -185,19 +224,31 @@ export default function PlanBoard({
                       drop(day, meal)
                     }}
                   >
-                    <span className="block p-2 text-[11px] uppercase tracking-[0.06em] text-(--color-ink-2)">
+                    {/* The column header above the week says the meal once, but
+                        it is hidden on the stacked phone layout and invisible to
+                        the row that scrolled past it, so each slot keeps its
+                        own label. */}
+                    <span className="block p-2 text-[11px] uppercase tracking-[0.06em] text-(--color-ink-2) sm:sr-only">
                       {meal}
                     </span>
-                    <ul className="space-y-1 px-2 pb-2">
+                    <ul className="space-y-1 px-2 pb-2 sm:pt-2">
                       {entries.map((entry) => (
                         <li
                           key={entry.id}
-                          className="flex items-center gap-1 text-[13px] text-(--color-ink)"
+                          className={cn(
+                            'flex items-start gap-1 rounded-[6px] text-[13px] text-(--color-ink)',
+                            // Grab, not pointer: this moves between slots.
+                            'cursor-grab active:cursor-grabbing',
+                            'hover:bg-(--color-surface-hi)',
+                          )}
                           draggable
                           onDragStart={() => setDrag({ kind: 'slot', id: entry.id })}
                           onDragEnd={() => setDrag(null)}
                         >
-                          <span>{entry.name}</span>
+                          {/* A long title wraps inside the slot instead of
+                              widening it; break-words catches the one-word
+                              names too long for the column. */}
+                          <span className="min-w-0 break-words py-0.5">{entry.name}</span>
                           <span className="ml-auto">
                             <RemoveButton
                               endpoint={`/api/plan/slots/${entry.id}`}
@@ -221,7 +272,7 @@ export default function PlanBoard({
       */}
       {drag?.kind === 'slot' && (
         <div
-          className="rounded-[9px] border border-dashed border-(--color-border-hi) p-3 text-center text-[13px] text-(--color-ink-2)"
+          className="cursor-grabbing rounded-[9px] border border-dashed border-(--color-alert) bg-(--color-alert-soft) p-3 text-center text-[13px] text-(--color-alert)"
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault()
@@ -294,6 +345,10 @@ function PoolRow({
     <li
       className={cn(
         'flex items-center gap-2 py-1.5 text-[14px]',
+        // Only the plannable rows go anywhere, so only they offer the grab.
+        plannable
+          ? 'cursor-grab active:cursor-grabbing hover:bg-(--color-surface-hi)'
+          : 'cursor-default',
         selected && 'bg-(--color-accent-soft)/50',
       )}
       /* The wrapping <ul> is presentational, so the row states the role itself. */
@@ -305,7 +360,11 @@ function PoolRow({
     >
       {plannable ? (
         <button
-          className="text-left text-(--color-ink) hover:text-(--color-accent)"
+          className={cn(
+            'cursor-pointer text-left text-(--color-ink) transition-colors hover:text-(--color-accent)',
+            // The selected row is waiting for a slot; say so on the name too.
+            selected && 'font-semibold text-(--color-accent)',
+          )}
           type="button"
           aria-label={`Select ${item.name}`}
           onClick={onTap}
