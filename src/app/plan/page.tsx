@@ -55,11 +55,11 @@ export default async function PlanPage({
             </h2>
 
             <div className={cn(card, 'p-4')}>
-              <PlanBoard week={week} window={window} />
-            </div>
-
-            <div className={cn(card, 'p-4')}>
-              <ImportBox weekStart={isoDate(week.weekStart)} />
+              <PlanBoard
+                week={week}
+                window={window}
+                importBox={<ImportBox weekStart={isoDate(week.weekStart)} />}
+              />
             </div>
           </section>
         )
