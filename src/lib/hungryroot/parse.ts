@@ -91,3 +91,20 @@ export function parseCart(cart: unknown): ImportItem[] {
 
   return items
 }
+
+/**
+ * The paste box takes whatever the cook copied: the bookmarklet's wrapper
+ * payload, or the cart response itself straight from the network tab. The
+ * wrapper names its own route; a bare cart is reported as the bundles route.
+ */
+export function parseImport(
+  payload: unknown,
+): { route: string; items: ImportItem[] } | null {
+  const wrapped = importPayloadSchema.safeParse(payload)
+  if (wrapped.success) return { route: wrapped.data.route, items: wrapped.data.items }
+
+  const items = parseCart(payload)
+  if (items.length > 0) return { route: 'bundles', items }
+
+  return null
+}

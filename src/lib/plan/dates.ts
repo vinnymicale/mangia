@@ -38,3 +38,12 @@ export function daysOfWeek(weekStart: Date): Date[] {
     (_, i) => new Date(start.getTime() + i * DAY_MS),
   )
 }
+
+/**
+ * The key a day-and-meal pair is stored under in a week's slot map. It lives
+ * here, not with the plan queries, because the board renders it in the browser
+ * and nothing client-side may reach the database module.
+ */
+export function slotKey(date: Date, meal: string): string {
+  return `${startOfDayUtc(date).toISOString().slice(0, 10)}:${meal}`
+}

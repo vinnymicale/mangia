@@ -1,6 +1,9 @@
 import { db } from './client'
-import { startOfDayUtc, startOfWeek, weekStartsBetween } from '@/lib/plan/dates'
+import { slotKey, startOfDayUtc, startOfWeek, weekStartsBetween } from '@/lib/plan/dates'
 import type { ImportItem } from '@/lib/hungryroot/parse'
+
+// Re-exported so the callers that already reach for it here keep working.
+export { slotKey }
 
 export interface PoolItem {
   id: string
@@ -35,14 +38,6 @@ const KIND_ORDER = ['recipe', 'meal', 'grocery', 'manual']
 function kindRank(kind: string): number {
   const i = KIND_ORDER.indexOf(kind)
   return i === -1 ? KIND_ORDER.length : i
-}
-
-function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10)
-}
-
-export function slotKey(date: Date, meal: string): string {
-  return `${isoDate(startOfDayUtc(date))}:${meal}`
 }
 
 type ItemRow = {
