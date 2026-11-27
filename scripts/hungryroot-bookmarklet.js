@@ -17,9 +17,12 @@
  *   - Read-only. GET only. Never modify the cart, never submit an order.
  *   - Never call /api/record_order_view_date/ — it has side effects.
  *
- * Two accepted gaps:
+ * One accepted gap:
  *   - A free gift line shows up as a grocery; delete the row after importing.
- *   - Quantities above 1 are untested, since the sampled cart was all 1s.
+ *
+ * Do not hand-collapse this file into a bookmarklet: run
+ * `npm run bookmarklet` and copy the line it prints. Collapsing by hand is
+ * what breaks it — any `//` comment swallows the rest of the single line.
  */
 ;(function () {
   var VERSION = 1
@@ -32,25 +35,29 @@
     })
 
     ;(cart.bundles || []).forEach(function (b) {
-      if (!b.pairing) return
-      items.push({ name: b.name, quantity: 1, kind: 'recipe' })
-    })
-
-    ;(cart.order_details || []).forEach(function (d) {
-      var p = products[d.product_id]
-      if (!p) return
-      items.push({
-        name: p.name,
-        quantity: d.quantity || 1,
-        kind: p.is_meal ? 'meal' : 'grocery',
+      /* A paired bundle is a recipe, and its name lives on the pairing: the
+         bundle itself carries no name. Loose products hang off order_details
+         INSIDE each bundle, never at the top level of the cart. */
+      if (b.pairing) {
+        items.push({ name: b.pairing.name, quantity: 1, kind: 'recipe' })
+        return
+      }
+      ;(b.order_details || []).forEach(function (d) {
+        var p = products[d.product_id]
+        if (!p) return
+        items.push({
+          name: p.name,
+          quantity: d.quantity || 1,
+          kind: p.is_meal ? 'meal' : 'grocery',
+        })
       })
     })
 
     return items
   }
 
-  // The DOM fallback: testid prefixes only. Every CSS class on this page is a
-  // hashed CSS-module name and would break on their next deploy.
+  /* The DOM fallback: testid prefixes only. Every CSS class on this page is a
+     hashed CSS-module name and would break on their next deploy. */
   function scrape() {
     var nodes = document.querySelectorAll('[data-testid^="cart-item"]')
     var items = []
@@ -75,7 +82,7 @@
         alert('Copied ' + items.length + ' items. Paste them into Mangia.')
       },
       function () {
-        // No clipboard permission: show it so it can still be copied by hand.
+        /* No clipboard permission: show it so it can still be copied by hand. */
         window.prompt('Copy this, then paste it into Mangia:', text)
       },
     )
@@ -91,10 +98,14 @@
     .then(function (cart) {
       finish('api', classify(cart))
     })
-    .catch(function () {
+    .catch(function (err) {
       var items = scrape()
       if (items.length === 0) {
-        alert('Could not read the cart. Open the cart page and try again.')
+        alert(
+          'Could not read the cart (' +
+            (err && err.message ? err.message : 'unknown error') +
+            '). Open your cart page on hungryroot.com and try again.',
+        )
         return
       }
       finish('dom', items)

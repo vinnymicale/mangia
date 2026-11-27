@@ -27,7 +27,8 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "screenshots": "npm run db:e2e && SCREENSHOTS=1 playwright test"
+    "screenshots": "npm run db:e2e && SCREENSHOTS=1 playwright test",
+    "bookmarklet": "node scripts/build-bookmarklet.mjs"
   },
   "keywords": [],
   "author": "",

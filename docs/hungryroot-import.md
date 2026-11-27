@@ -6,10 +6,16 @@ your own browser and copies JSON, and you paste that into Mangia.
 
 ## One-time setup
 
-1. Open [`scripts/hungryroot-bookmarklet.js`](../scripts/hungryroot-bookmarklet.js).
-2. Make a new bookmark in your browser. For its URL, type `javascript:` and
-   then paste the whole file after it, on one line.
+1. Run `npm run bookmarklet`. It prints one long `javascript:` line.
+2. Make a new bookmark in your browser and paste that whole line as its URL.
 3. Name it something like **Export cart**.
+
+Copy the printed line as-is — don't collapse
+[`scripts/hungryroot-bookmarklet.js`](../scripts/hungryroot-bookmarklet.js) by
+hand. A bookmarklet is a single line, and joining the source's lines yourself
+silently breaks it: a `//` comment swallows the rest of the program, and the
+source leans on automatic semicolon insertion, so two statements merge into a
+syntax error. `npm run bookmarklet` runs it through a real parser instead.
 
 ## Each week
 
@@ -39,7 +45,6 @@ alone.
 ## Known gaps
 
 - A free gift arrives as a grocery. Delete the row after importing.
-- Quantities above 1 are untested; the cart used for development was all 1s.
 - If Hungryroot changes their cart API, the bookmarklet falls back to reading
   the page itself, which yields names only (every item as a grocery, quantity
   1). Fix the kinds by hand, or type the names in directly.
