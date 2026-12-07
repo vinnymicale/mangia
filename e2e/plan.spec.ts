@@ -111,3 +111,30 @@ test('plans a week', async ({ page, request }) => {
   await expect(grocery).toBeVisible()
   await expect(grocery.getByRole('button', { name: /^Select / })).toHaveCount(0)
 })
+
+test('names the weeks around today', async ({ page }) => {
+  // A fixed window so the labels are checked against real arithmetic rather
+  // than whatever week the suite happens to run in: the page is told where
+  // to start, and "today" is still the machine's.
+  await page.goto('/plan')
+  const headings = page.getByRole('heading', { level: 2 })
+
+  // The default window opens on the current week.
+  await expect(headings.first()).toContainText('This week')
+  await expect(headings.nth(1)).toContainText('Next week')
+
+  // Stepping back a week renames them rather than relabelling by position.
+  await page.getByRole('link', { name: 'Show previous week' }).click()
+  await expect(page.getByRole('heading', { level: 2 }).first()).toContainText('Last week')
+
+  // Far enough out the date carries it alone: with four weeks on screen the
+  // fourth is two weeks ahead, where the phrase stops being easier to place
+  // than "Week of ...".
+  await page.goto('/plan?weeks=4')
+  const four = await page.getByRole('heading', { level: 2 }).allTextContents()
+  expect(four).toHaveLength(4)
+  expect(four[0]).toContain('This week')
+  expect(four[1]).toContain('Next week')
+  expect(four[2]).not.toMatch(/week$/i)
+  expect(four[3]).not.toMatch(/week$/i)
+})

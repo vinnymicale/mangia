@@ -32,15 +32,25 @@ textarea, so `Ctrl+V` is all that is needed.
 
 ## What gets imported
 
-| Hungryroot line | Lands in the pool as |
-| --- | --- |
-| A bundle with a pairing | a **recipe** |
-| A loose product marked as a meal | a **meal** |
-| Anything else loose | a **grocery** |
+| Hungryroot line | Lands in the pool as | Servings |
+| --- | --- | --- |
+| A bundle with a pairing | a **recipe** | `pairing.servings` from the cart |
+| A loose product marked as a meal | a **meal** | its quantity (one packaged meal is one serving) |
+| Anything else loose | a **grocery** | none; groceries are not planned |
+
+A recipe's servings come from `bundles[].pairing.servings`, an integer. In the
+cart captured on 2026-12-07 every recipe said 2, matching the cart's top-level
+`serving_size: 2` — so this may be the account's servings-per-recipe setting
+rather than a number that varies per recipe. Either way it is what Hungryroot
+shipped for, so it is what the planner counts.
+(`pairing.nutrition.serving_size` is also present but always reads `"0.00"`,
+and is ignored.) An export from a version-1 bookmarklet has no servings field;
+those recipes import untracked and show a stepper instead.
 
 Re-importing the same week updates quantities instead of duplicating rows, and
 it only touches rows that came from Hungryroot — anything typed by hand is left
-alone.
+alone. Servings are only ever *filled in*, never overwritten: a count the cook
+set with the stepper survives a re-import.
 
 ## Known gaps
 
@@ -48,6 +58,33 @@ alone.
 - If Hungryroot changes their cart API, the bookmarklet falls back to reading
   the page itself, which yields names only (every item as a grocery, quantity
   1). Fix the kinds by hand, or type the names in directly.
+
+## Fixed in version 2
+
+Version 1 of the bookmarklet read the product reference on a loose line as
+`order_details[].product_id`. The live API calls it **`product`** and has no
+`product_id` at all, so:
+
+- the bookmarklet looked up an undefined id and silently skipped every
+  pre-made meal and loose grocery, exporting recipes only; and
+- pasting a raw cart into the box imported *nothing* — the schema required
+  `product_id`, so validation failed on the whole payload and `parseCart`
+  returned an empty list.
+
+The synthetic `cart.json` fixture used `product_id`, which is why no test
+caught it. `cart-real.json` is a scrubbed capture of a real cart and now
+covers both spellings.
+
+Servings were dropped too, for a separate reason: the build escaped `%` by
+hand and then called `encodeURI`, which escaped the `%` of that escape. The
+minified check `i % 1 === 0` reached the browser as `i % 251 === 0` — still
+valid JavaScript, always false, so no recipe ever got a serving count.
+`npm run bookmarklet` now refuses to print a bookmarklet that does not decode
+back to exactly what esbuild produced, and `src/lib/hungryroot/bookmarklet.test.ts`
+builds the real artifact and runs it against the captured cart.
+
+**Re-create your bookmark** with `npm run bookmarklet` — a saved version-1
+bookmark still drops meals and groceries.
 
 ## Safety
 
