@@ -1,6 +1,8 @@
 import { cn } from '@/lib/utils'
 import { PageTitle, card } from '@/components/ui'
 import { listPlanWeeks } from '@/lib/db/plan'
+import { listMembers } from '@/lib/db/household'
+import { weekLabel } from '@/lib/plan/dates'
 import { parsePlanWindow, planHref } from './window'
 import { DeleteButton } from '@/components/DeleteButton'
 import WindowForm from './WindowForm'
@@ -24,8 +26,12 @@ export default async function PlanPage({
 }: {
   searchParams: Promise<{ from?: string; weeks?: string }>
 }) {
-  const window = parsePlanWindow(await searchParams, new Date())
-  const weeks = await listPlanWeeks(window.from, window.weeks)
+  const today = new Date()
+  const window = parsePlanWindow(await searchParams, today)
+  const [weeks, members] = await Promise.all([
+    listPlanWeeks(window.from, window.weeks),
+    listMembers(),
+  ])
   const days = window.weeks * 7
 
   return (
@@ -48,16 +54,39 @@ export default async function PlanPage({
 
       {weeks.map((week) => {
         const heading = `week-${isoDate(week.weekStart)}`
+        const label = weekLabel(week.weekStart, today)
         return (
           <section key={isoDate(week.weekStart)} className="space-y-4" aria-labelledby={heading}>
-            <h2 className="text-[17px] font-semibold text-(--color-ink)" id={heading}>
+            {/*
+              The date is the heading and the label sits beside it: with two
+              or more weeks on the page, "This week" is what the eye looks
+              for, but it is only meaningful next to the date it names.
+            */}
+            <h2
+              className="flex flex-wrap items-baseline gap-2 text-[17px] font-semibold text-(--color-ink)"
+              id={heading}
+            >
               Week of {WEEK_OF.format(week.weekStart)}
+              {label !== null && (
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                    'uppercase tracking-[0.06em]',
+                    label === 'This week'
+                      ? 'bg-(--color-accent-soft) text-(--color-accent)'
+                      : 'text-(--color-ink-2)',
+                  )}
+                >
+                  {label}
+                </span>
+              )}
             </h2>
 
             <div className={cn(card, 'p-4')}>
               <PlanBoard
                 week={week}
                 window={window}
+                members={members}
                 importBox={<ImportBox weekStart={isoDate(week.weekStart)} />}
               />
             </div>

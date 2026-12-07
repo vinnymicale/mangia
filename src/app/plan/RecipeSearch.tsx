@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { Minus, Plus } from 'lucide-react'
 import { button, field, label } from '@/components/ui'
 
 interface Result {
   id: string
   title: string
+  /** The recipe's own count. Null when it was saved without one. */
+  servings: number | null
 }
 
 const DEBOUNCE_MS = 200
@@ -15,11 +18,23 @@ const DEBOUNCE_MS = 200
  * Two ways into the week's list: a recipe already in Mangia, or a name typed
  * by hand for something that isn't saved here yet.
  */
-export default function RecipeSearch({ weekStart }: { weekStart: string }) {
+export default function RecipeSearch({
+  weekStart,
+  /**
+   * How many the cook is planning for, used as the starting count on a typed
+   * name: a household of two almost always means two servings. Minimum one,
+   * so an empty household still tracks.
+   */
+  defaultServings,
+}: {
+  weekStart: string
+  defaultServings: number
+}) {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Result[]>([])
   const [manual, setManual] = useState('')
+  const [manualServings, setManualServings] = useState(defaultServings)
   const [error, setError] = useState<string | null>(null)
   const [, startTransition] = useTransition()
   // A slow response for an old query must not overwrite a newer one's results.
@@ -49,6 +64,7 @@ export default function RecipeSearch({ weekStart }: { weekStart: string }) {
     kind: string
     source: string
     recipeId: string | null
+    servings: number | null
   }) {
     setError(null)
     const response = await fetch('/api/plan/items', {
@@ -90,6 +106,7 @@ export default function RecipeSearch({ weekStart }: { weekStart: string }) {
                       kind: 'recipe',
                       source: 'mangia',
                       recipeId: result.id,
+                      servings: result.servings,
                     }).then(() => {
                       setQuery('')
                       setResults([])
@@ -108,7 +125,7 @@ export default function RecipeSearch({ weekStart }: { weekStart: string }) {
         <label className={label} htmlFor={`manual-${weekStart}`}>
           + Type a name
         </label>
-        <div className="flex items-start gap-2">
+        <div className="flex items-center gap-2">
           <input
             className={field}
             id={`manual-${weekStart}`}
@@ -116,6 +133,37 @@ export default function RecipeSearch({ weekStart }: { weekStart: string }) {
             value={manual}
             onChange={(event) => setManual(event.target.value)}
           />
+          {/*
+            Servings is set before adding, not after: the cook knows how many
+            the thing they are typing feeds, and a stepper on the row would
+            mean adding it wrong and then fixing it.
+          */}
+          <div
+            className="flex shrink-0 items-center gap-0.5"
+            role="group"
+            aria-label="Servings for the new item"
+          >
+            <button
+              className="cursor-pointer rounded-[5px] p-1 text-(--color-ink-2) transition-colors hover:bg-(--color-surface-hi) hover:text-(--color-ink) disabled:cursor-not-allowed disabled:opacity-40"
+              type="button"
+              aria-label="One fewer serving"
+              disabled={manualServings <= 1}
+              onClick={() => setManualServings((n) => Math.max(1, n - 1))}
+            >
+              <Minus size={14} aria-hidden />
+            </button>
+            <span className="min-w-[1.25rem] text-center text-[13px] text-(--color-ink)">
+              {manualServings}
+            </span>
+            <button
+              className="cursor-pointer rounded-[5px] p-1 text-(--color-ink-2) transition-colors hover:bg-(--color-surface-hi) hover:text-(--color-ink)"
+              type="button"
+              aria-label="One more serving"
+              onClick={() => setManualServings((n) => n + 1)}
+            >
+              <Plus size={14} aria-hidden />
+            </button>
+          </div>
           <button
             className={button({ variant: 'secondary' })}
             type="button"
@@ -126,7 +174,11 @@ export default function RecipeSearch({ weekStart }: { weekStart: string }) {
                 kind: 'manual',
                 source: 'manual',
                 recipeId: null,
-              }).then(() => setManual(''))
+                servings: manualServings,
+              }).then(() => {
+                setManual('')
+                setManualServings(defaultServings)
+              })
             }
           >
             Add

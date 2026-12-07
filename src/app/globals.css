@@ -17,10 +17,24 @@
   --color-accent-ink: #f9fdf9;
   --color-ink: #1b2a1d;
   --color-ink-2: #697a6c;
+  /* A third step down, for text that has been struck through: quieter than
+   * ink-2, which still has to be readable as a label. */
+  --color-ink-3: #9aa89c;
   --color-border: #d0cbc2;
   --color-border-hi: #b4afa6;
   --color-alert: #8b3226;
   --color-alert-soft: #fbeae7;
+
+  /* Household lane colours, one per person, cycled by lane order. Hues far
+   * enough apart to tell two avatars apart at 18px, all three at the same
+   * weight as the olive ink so no one person's lane shouts. Not semantic:
+   * these never mean anything on their own, they only group a lane. */
+  --p1: #2d5e39;
+  --p2: #6b4a12;
+  --p3: #38566e;
+  --p1-soft: #e3eee5;
+  --p2-soft: #f6efe0;
+  --p3-soft: #e4ebf2;
 
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-serif: var(--font-display), ui-serif, Georgia, 'Times New Roman', serif;
@@ -48,10 +62,20 @@
     --color-accent-ink: #0d160d;
     --color-ink: #dde8de;
     --color-ink-2: #8ca08e;
+    --color-ink-3: #5f7062;
     --color-border: #2b342c;
     --color-border-hi: #3a463b;
     --color-alert: #c0604e;
     --color-alert-soft: #2a1612;
+
+    /* Lifted and desaturated for the dark palette: the light values go muddy
+     * against #171c16 and the three stop being distinguishable. */
+    --p1: #5a9e67;
+    --p2: #b89550;
+    --p3: #7498b5;
+    --p1-soft: #1b3121;
+    --p2-soft: #2e2716;
+    --p3-soft: #1a242e;
 
     --shadow-card: 0 1px 3px rgb(0 0 0 / 0.22), 0 4px 18px rgb(0 0 0 / 0.28);
     --shadow-card-hover: 0 2px 6px rgb(0 0 0 / 0.3), 0 8px 30px rgb(0 0 0 / 0.38);

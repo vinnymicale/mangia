@@ -1,6 +1,8 @@
 import { describeConfig } from '@/lib/config'
 import { lastBackupRun } from '@/lib/backup/scheduler'
+import { listMembers } from '@/lib/db/household'
 import { AiSettingsPanel } from '@/components/settings/AiSettingsPanel'
+import { HouseholdSettingsPanel } from '@/components/settings/HouseholdSettingsPanel'
 import { BackupSettingsPanel } from '@/components/settings/BackupSettingsPanel'
 import { NutritionSettingsPanel } from '@/components/settings/NutritionSettingsPanel'
 import { PageTitle } from '@/components/ui'
@@ -16,7 +18,7 @@ export const dynamic = 'force-dynamic'
  * re-registers the timer, so nothing on this page is waiting on a bounce.
  */
 export default async function SettingsPage() {
-  const config = await describeConfig()
+  const [config, members] = await Promise.all([describeConfig(), listMembers()])
 
   return (
     <>
@@ -25,6 +27,7 @@ export default async function SettingsPage() {
       </PageTitle>
 
       <div className="mt-8 space-y-8">
+        <HouseholdSettingsPanel initial={members} />
         <AiSettingsPanel initial={config.llm} />
         <NutritionSettingsPanel initial={config.usda} />
         <BackupSettingsPanel initial={config.drive} initialRun={lastBackupRun()} />
