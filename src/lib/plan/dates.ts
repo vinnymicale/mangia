@@ -40,10 +40,41 @@ export function daysOfWeek(weekStart: Date): Date[] {
 }
 
 /**
- * The key a day-and-meal pair is stored under in a week's slot map. It lives
- * here, not with the plan queries, because the board renders it in the browser
- * and nothing client-side may reach the database module.
+ * The key a day-meal-lane triple is stored under in a week's slot map. It
+ * lives here, not with the plan queries, because the board renders it in the
+ * browser and nothing client-side may reach the database module.
+ *
+ * The member is part of the key rather than a nested map: a lane is the unit
+ * the board looks up, and `undefined` and `null` both mean the unassigned
+ * lane so a caller that has no member to pass reads the same slots it did
+ * before members existed.
  */
-export function slotKey(date: Date, meal: string): string {
-  return `${startOfDayUtc(date).toISOString().slice(0, 10)}:${meal}`
+export function slotKey(
+  date: Date,
+  meal: string,
+  memberId?: string | null,
+): string {
+  const day = startOfDayUtc(date).toISOString().slice(0, 10)
+  return `${day}:${meal}:${memberId ?? 'none'}`
+}
+
+/**
+ * How a week reads relative to the one containing `today`: "This week",
+ * "Next week", "Last week", or null for anything further out, where a
+ * relative name stops being easier than the date.
+ *
+ * Past "in 2 weeks" the phrase is harder to place than "Week of Dec 21", so
+ * the heading keeps the date and drops the label rather than counting up.
+ */
+export function weekLabel(weekStart: Date, today: Date): string | null {
+  const start = startOfWeek(weekStart).getTime()
+  const current = startOfWeek(today).getTime()
+  // Whole weeks apart: both operands are Monday UTC midnight, so this is
+  // exact -- no DST drift to round away.
+  const weeks = Math.round((start - current) / (7 * DAY_MS))
+
+  if (weeks === 0) return 'This week'
+  if (weeks === 1) return 'Next week'
+  if (weeks === -1) return 'Last week'
+  return null
 }

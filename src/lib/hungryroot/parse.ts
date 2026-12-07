@@ -11,6 +11,12 @@ export interface ImportItem {
   name: string
   quantity: number
   kind: 'recipe' | 'meal' | 'grocery'
+  /**
+   * How many people a recipe bundle feeds, from `pairing.servings`. Only ever
+   * set on recipes, and optional: payloads from a version-1 bookmarklet don't
+   * have it.
+   */
+  servings?: number
 }
 
 export interface ImportPayload {
@@ -32,6 +38,7 @@ export const importPayloadSchema: z.ZodType<ImportPayload> = z.object({
         .refine((s) => s.length > 0, 'name must not be blank'),
       quantity: z.number().int().positive(),
       kind: z.enum(['recipe', 'meal', 'grocery']),
+      servings: z.number().int().positive().optional(),
     }),
   ),
 })
@@ -40,11 +47,16 @@ const cartSchema = z.object({
   bundles: z
     .array(
       z.object({
-        pairing: z.object({ name: z.string() }).nullish(),
+        pairing: z
+          .object({ name: z.string(), servings: z.number().nullish() })
+          .nullish(),
+        // The live API names the product reference `product` (a number);
+        // `product_id` is what older fixtures and hand-copied carts use.
         order_details: z
           .array(
             z.object({
-              product_id: z.union([z.string(), z.number()]),
+              product: z.union([z.string(), z.number()]).nullish(),
+              product_id: z.union([z.string(), z.number()]).nullish(),
               quantity: z.number(),
             }),
           )
@@ -75,11 +87,18 @@ export function parseCart(cart: unknown): ImportItem[] {
 
   for (const bundle of parsed.data.bundles ?? []) {
     if (bundle.pairing) {
-      items.push({ name: bundle.pairing.name, quantity: 1, kind: 'recipe' })
+      const { servings } = bundle.pairing
+      items.push({
+        name: bundle.pairing.name,
+        quantity: 1,
+        kind: 'recipe',
+        // Ignore anything that isn't a whole positive count.
+        ...(Number.isInteger(servings) && servings! > 0 ? { servings: servings! } : {}),
+      })
       continue
     }
     for (const detail of bundle.order_details ?? []) {
-      const product = products.get(String(detail.product_id))
+      const product = products.get(String(detail.product ?? detail.product_id))
       if (!product) continue
       items.push({
         name: product.name,

@@ -12,6 +12,10 @@ export interface PoolItem {
   source: string
   recipeId: string | null
   quantity: number | null
+  /** How many lanes this can fill. Null = not tracked, so it never greys out. */
+  servings: number | null
+  /** Lanes it already fills, across every date. Computed, never stored. */
+  servingsUsed: number
   sortOrder: number
 }
 
@@ -20,6 +24,8 @@ export interface SlotEntry {
   itemId: string
   name: string
   kind: string
+  /** Whose lane this sits in. Null is the unassigned lane. */
+  memberId: string | null
   sortOrder: number
 }
 
@@ -47,11 +53,12 @@ type ItemRow = {
   source: string
   recipeId: string | null
   quantity: number | null
+  servings: number | null
   sortOrder: number
   recipe: { title: string } | null
 }
 
-function toPoolItem(row: ItemRow): PoolItem {
+function toPoolItem(row: ItemRow, servingsUsed = 0): PoolItem {
   return {
     id: row.id,
     // A pointer, never a copy: show the live recipe title when there is one.
@@ -60,7 +67,27 @@ function toPoolItem(row: ItemRow): PoolItem {
     source: row.source,
     recipeId: row.recipeId,
     quantity: row.quantity,
+    servings: row.servings,
+    servingsUsed,
     sortOrder: row.sortOrder,
+  }
+}
+
+/** One slot row as the board reads it. */
+function toSlotEntry(slot: {
+  id: string
+  itemId: string
+  memberId: string | null
+  sortOrder: number
+  item: { name: string; kind: string; recipe: { title: string } | null }
+}): SlotEntry {
+  return {
+    id: slot.id,
+    itemId: slot.itemId,
+    name: slot.item.recipe?.title ?? slot.item.name,
+    kind: slot.item.kind,
+    memberId: slot.memberId,
+    sortOrder: slot.sortOrder,
   }
 }
 
@@ -85,24 +112,29 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
     }),
   ])
 
+  // Servings used counts every slot an item fills, whatever week it sits in:
+  // one item can be planned outside the window it was pooled in, and a count
+  // that stopped at the window would show it as still available.
+  // One grouped query for the whole page, not one per item.
+  const used = await db.planSlot.groupBy({
+    by: ['itemId'],
+    where: { itemId: { in: items.map((i) => i.id) } },
+    _count: { _all: true },
+  })
+  const usedByItem = new Map(used.map((u) => [u.itemId, u._count._all]))
+
   return starts.map((weekStart) => {
     const pool = items
       .filter((i) => i.weekStart.getTime() === weekStart.getTime())
-      .map(toPoolItem)
+      .map((i) => toPoolItem(i, usedByItem.get(i.id) ?? 0))
       .sort((a, b) => kindRank(a.kind) - kindRank(b.kind))
 
     const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS)
     const grouped: Record<string, SlotEntry[]> = {}
     for (const slot of slots) {
       if (slot.date < weekStart || slot.date >= weekEnd) continue
-      const key = slotKey(slot.date, slot.meal)
-      ;(grouped[key] ??= []).push({
-        id: slot.id,
-        itemId: slot.itemId,
-        name: slot.item.recipe?.title ?? slot.item.name,
-        kind: slot.item.kind,
-        sortOrder: slot.sortOrder,
-      })
+      const key = slotKey(slot.date, slot.meal, slot.memberId)
+      ;(grouped[key] ??= []).push(toSlotEntry(slot))
     }
 
     return { weekStart, pool, slots: grouped }
@@ -116,6 +148,7 @@ export async function createPlanItem(input: {
   source: string
   recipeId?: string | null
   quantity?: number | null
+  servings?: number | null
 }): Promise<PoolItem> {
   const row = await db.planItem.create({
     data: {
@@ -125,10 +158,29 @@ export async function createPlanItem(input: {
       source: input.source,
       recipeId: input.recipeId ?? null,
       quantity: input.quantity ?? null,
+      servings: input.servings ?? null,
     },
     include: { recipe: { select: { title: true } } },
   })
-  return toPoolItem(row)
+  // Freshly created: nothing can be planned against it yet.
+  return toPoolItem(row, 0)
+}
+
+/**
+ * Sets this week's servings for one pooled item. Never touches the recipe:
+ * the stepper is about this week's plan, not the library.
+ */
+export async function setPlanItemServings(
+  id: string,
+  servings: number | null,
+): Promise<PoolItem> {
+  const row = await db.planItem.update({
+    where: { id },
+    data: { servings },
+    include: { recipe: { select: { title: true } } },
+  })
+  const used = await db.planSlot.count({ where: { itemId: id } })
+  return toPoolItem(row, used)
 }
 
 export async function deletePlanItem(id: string): Promise<void> {
@@ -139,10 +191,14 @@ export async function assignSlot(input: {
   itemId: string
   date: Date
   meal: string
+  memberId?: string | null
 }): Promise<SlotEntry> {
   const date = startOfDayUtc(input.date)
+  const memberId = input.memberId ?? null
+  // Scoped to the lane: each person's meal orders independently, so a card
+  // dropped in Emily's dinner does not sort after Vinny's.
   const last = await db.planSlot.findFirst({
-    where: { date, meal: input.meal },
+    where: { date, meal: input.meal, memberId },
     orderBy: { sortOrder: 'desc' },
     select: { sortOrder: true },
   })
@@ -151,41 +207,88 @@ export async function assignSlot(input: {
       date,
       meal: input.meal,
       itemId: input.itemId,
+      memberId,
       sortOrder: (last?.sortOrder ?? -1) + 1,
     },
     include: { item: { include: { recipe: { select: { title: true } } } } },
   })
-  return {
-    id: slot.id,
-    itemId: slot.itemId,
-    name: slot.item.recipe?.title ?? slot.item.name,
-    kind: slot.item.kind,
-    sortOrder: slot.sortOrder,
+  return toSlotEntry(slot)
+}
+
+/**
+ * Puts one item in every member's lane for one meal: "everyone has the tacos".
+ *
+ * Skips the lanes that already hold the item, so tapping it twice does not
+ * double up, and so it can be used to top up a meal that was partly filled by
+ * hand. With no household it fills the single unassigned lane, which keeps the
+ * control meaning the same thing on a board with nobody on it.
+ *
+ * One transaction: a half-filled dinner is worse than an untouched one.
+ */
+export async function fillMeal(input: {
+  itemId: string
+  date: Date
+  meal: string
+}): Promise<SlotEntry[]> {
+  const date = startOfDayUtc(input.date)
+  const members = await db.householdMember.findMany({
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true },
+  })
+  // No household means one lane, belonging to nobody.
+  const laneIds: (string | null)[] = members.length === 0 ? [null] : members.map((m) => m.id)
+
+  const existing = await db.planSlot.findMany({
+    where: { date, meal: input.meal },
+    select: { itemId: true, memberId: true, sortOrder: true },
+  })
+  const taken = new Set(
+    existing.filter((e) => e.itemId === input.itemId).map((e) => e.memberId ?? 'none'),
+  )
+  // The next free sortOrder per lane, so the card lands under what is there.
+  const nextOrder = new Map<string, number>()
+  for (const slot of existing) {
+    const key = slot.memberId ?? 'none'
+    nextOrder.set(key, Math.max(nextOrder.get(key) ?? -1, slot.sortOrder))
   }
+
+  const wanted = laneIds.filter((memberId) => !taken.has(memberId ?? 'none'))
+  if (wanted.length === 0) return []
+
+  const created = await db.$transaction(
+    wanted.map((memberId) =>
+      db.planSlot.create({
+        data: {
+          date,
+          meal: input.meal,
+          itemId: input.itemId,
+          memberId,
+          sortOrder: (nextOrder.get(memberId ?? 'none') ?? -1) + 1,
+        },
+        include: { item: { include: { recipe: { select: { title: true } } } } },
+      }),
+    ),
+  )
+  return created.map(toSlotEntry)
 }
 
 export async function moveSlot(
   id: string,
-  to: { date: Date; meal: string },
+  to: { date: Date; meal: string; memberId?: string | null },
 ): Promise<SlotEntry> {
   const date = startOfDayUtc(to.date)
+  const memberId = to.memberId ?? null
   const last = await db.planSlot.findFirst({
-    where: { date, meal: to.meal, id: { not: id } },
+    where: { date, meal: to.meal, memberId, id: { not: id } },
     orderBy: { sortOrder: 'desc' },
     select: { sortOrder: true },
   })
   const slot = await db.planSlot.update({
     where: { id },
-    data: { date, meal: to.meal, sortOrder: (last?.sortOrder ?? -1) + 1 },
+    data: { date, meal: to.meal, memberId, sortOrder: (last?.sortOrder ?? -1) + 1 },
     include: { item: { include: { recipe: { select: { title: true } } } } },
   })
-  return {
-    id: slot.id,
-    itemId: slot.itemId,
-    name: slot.item.recipe?.title ?? slot.item.name,
-    kind: slot.item.kind,
-    sortOrder: slot.sortOrder,
-  }
+  return toSlotEntry(slot)
 }
 
 export async function deleteSlot(id: string): Promise<void> {
@@ -209,6 +312,22 @@ export async function clearWindow(from: Date, weeks: number): Promise<number> {
 }
 
 /**
+ * The servings an imported line arrives with.
+ *
+ * A recipe bundle carries its own count on `pairing.servings`, which the
+ * parser puts on the item. A payload from an older bookmarklet has none, and
+ * that stays null: the row shows a stepper and the cook says.
+ *
+ * A packaged meal is one serving per unit, so its quantity *is* its servings.
+ * Groceries are not plannable and never show servings at all.
+ */
+function importServings(item: ImportItem): number | null {
+  if (item.kind === 'recipe') return item.servings ?? null
+  if (item.kind === 'meal') return item.quantity
+  return null
+}
+
+/**
  * Re-importing a week updates quantities instead of duplicating names. There
  * is no unique index to upsert against, so each name is a read-then-write
  * inside one transaction, and hand-typed items are left alone by scoping the
@@ -229,12 +348,19 @@ export async function importPlanItems(
     for (const item of deduped.values()) {
       const existing = await tx.planItem.findFirst({
         where: { weekStart: week, name: item.name, source: 'hungryroot' },
-        select: { id: true },
+        select: { id: true, servings: true },
       })
+      const servings = importServings(item)
       if (existing) {
         await tx.planItem.update({
           where: { id: existing.id },
-          data: { quantity: item.quantity, kind: item.kind },
+          data: {
+            quantity: item.quantity,
+            kind: item.kind,
+            // Only fill a gap. Re-importing must not stamp on a number the
+            // cook set with the stepper, so an existing value is left alone.
+            ...(existing.servings === null && servings !== null ? { servings } : {}),
+          },
         })
         updated += 1
       } else {
@@ -245,6 +371,7 @@ export async function importPlanItems(
             kind: item.kind,
             source: 'hungryroot',
             quantity: item.quantity,
+            servings,
           },
         })
         created += 1

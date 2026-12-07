@@ -26,19 +26,37 @@ const minified = execFileSync(
  * encodeURI, not encodeURIComponent: the latter escapes the parentheses and
  * quotes that make up most of the program, for no gain inside a bookmark URL.
  *
- * Three things encodeURI leaves alone that a bookmark URL cannot carry:
- *   - `%`, which would read as the start of an escape. It goes first, or it
- *     would mangle the escapes the later steps add.
- *   - `#`, which starts a fragment and would truncate the program.
- *   - Raw control characters. esbuild prints `'\n'` as a literal newline
- *     inside the string it belongs to — legal JavaScript, but it ends the
- *     line, and a bookmarklet is one line by definition.
+ * encodeURI already escapes `%` and the control characters; what it leaves
+ * behind is `#`, which starts a fragment and would truncate the program.
+ *
+ * The order matters, and it is the opposite of what it looks like. Escaping
+ * `%` by hand *before* encodeURI is wrong: encodeURI escapes the `%` of that
+ * very escape, so a minified `i%1===0` becomes `i%25251===0`, which decodes
+ * to `i%251===0` -- a modulo by 251 that is silently false. (That shipped
+ * once: it is what stopped the bookmarklet reading recipe servings.) So
+ * encodeURI runs first and owns every escape it makes, and only `#` is
+ * handled afterwards.
  */
-const encoded = encodeURI(
-  minified
-    .replace(/%/g, '%25')
-    .replace(/#/g, '%23')
-    .replace(/[\u0000-\u001f\u007f]/g, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()),
-)
+const encoded = encodeURI(minified).replace(/#/g, '%23')
+
+/*
+ * A bookmarklet is one line by definition, and esbuild prints `'\n'` as a
+ * literal newline inside the string it belongs to -- legal JavaScript that
+ * would end the line. encodeURI escapes those, so by here there must be none
+ * left; if one survives, the bookmark would be silently truncated at paste.
+ */
+if (/[\u0000-\u001f\u007f]/.test(encoded)) {
+  throw new Error('bookmarklet still holds a raw control character after encoding')
+}
+
+/*
+ * The round trip has to give back exactly what esbuild produced. Cheap to
+ * check, and the failure it catches is invisible otherwise: a corrupted
+ * operator still parses and still runs, it just quietly computes the wrong
+ * thing.
+ */
+if (decodeURIComponent(encoded) !== minified) {
+  throw new Error('bookmarklet does not survive its own encoding')
+}
 
 process.stdout.write('javascript:' + encoded + '\n')

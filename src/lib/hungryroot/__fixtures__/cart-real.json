@@ -1,0 +1,438 @@
+{
+  "serving_size": 2,
+  "bundles": [
+    {
+      "id": "b1",
+      "pairing": null,
+      "order_details": [
+        {
+          "product": 1637,
+          "quantity": 1
+        },
+        {
+          "product": 1916,
+          "quantity": 1
+        },
+        {
+          "product": 1947,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "b2",
+      "pairing": {
+        "id": "r1",
+        "name": "Garlic Salmon + Mixed Veggie Skillet",
+        "servings": 2,
+        "nutrition": {
+          "serving_size": "0.00",
+          "serving_size_text": null,
+          "serving_text": null
+        }
+      },
+      "order_details": [
+        {
+          "product": 511,
+          "quantity": 1
+        },
+        {
+          "product": 603,
+          "quantity": 1
+        },
+        {
+          "product": 727,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "b3",
+      "pairing": {
+        "id": "r2",
+        "name": "Ground Beef Patties + Rainbow Veggie Rice with Beans Bowl",
+        "servings": 2,
+        "nutrition": {
+          "serving_size": "0.00",
+          "serving_size_text": null,
+          "serving_text": null
+        }
+      },
+      "order_details": [
+        {
+          "product": 577,
+          "quantity": 1
+        },
+        {
+          "product": 711,
+          "quantity": 1
+        },
+        {
+          "product": 770,
+          "quantity": 1
+        },
+        {
+          "product": 1358,
+          "quantity": 1
+        },
+        {
+          "product": 1840,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "b4",
+      "pairing": {
+        "id": "r3",
+        "name": "Tomato, Basil, Garlic Chicken Stuffed Peppers w/ Rice",
+        "servings": 2,
+        "nutrition": {
+          "serving_size": "0.00",
+          "serving_size_text": null,
+          "serving_text": null
+        }
+      },
+      "order_details": [
+        {
+          "product": 760,
+          "quantity": 1
+        },
+        {
+          "product": 765,
+          "quantity": 1
+        },
+        {
+          "product": 765,
+          "quantity": 1
+        },
+        {
+          "product": 869,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "b5",
+      "pairing": {
+        "id": "r4",
+        "name": "Vegan Cheese Quesadillas",
+        "servings": 2,
+        "nutrition": {
+          "serving_size": "0.00",
+          "serving_size_text": null,
+          "serving_text": null
+        }
+      },
+      "order_details": [
+        {
+          "product": 532,
+          "quantity": 1
+        },
+        {
+          "product": 795,
+          "quantity": 1
+        },
+        {
+          "product": 1805,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "b6",
+      "pairing": {
+        "id": "r5",
+        "name": "Lemony GF Pasta with Hot Sausage + Asparagus",
+        "servings": 2,
+        "nutrition": {
+          "serving_size": "0.00",
+          "serving_size_text": null,
+          "serving_text": null
+        }
+      },
+      "order_details": [
+        {
+          "product": 718,
+          "quantity": 1
+        },
+        {
+          "product": 783,
+          "quantity": 1
+        },
+        {
+          "product": 982,
+          "quantity": 1
+        },
+        {
+          "product": 2143,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "b7",
+      "pairing": {
+        "id": "r6",
+        "name": "Seared Pork Chop with Baked Potato + Broccoli",
+        "servings": 2,
+        "nutrition": {
+          "serving_size": "0.00",
+          "serving_size_text": null,
+          "serving_text": null
+        }
+      },
+      "order_details": [
+        {
+          "product": 752,
+          "quantity": 1
+        },
+        {
+          "product": 752,
+          "quantity": 1
+        },
+        {
+          "product": 1137,
+          "quantity": 1
+        },
+        {
+          "product": 2029,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "b8",
+      "pairing": {
+        "id": "r7",
+        "name": "Speedy Sweet Chili Tofu Nugget Salad",
+        "servings": 2,
+        "nutrition": {
+          "serving_size": "0.00",
+          "serving_size_text": null,
+          "serving_text": null
+        }
+      },
+      "order_details": [
+        {
+          "product": 202,
+          "quantity": 1
+        },
+        {
+          "product": 1135,
+          "quantity": 1
+        },
+        {
+          "product": 1135,
+          "quantity": 1
+        },
+        {
+          "product": 1471,
+          "quantity": 1
+        },
+        {
+          "product": 1849,
+          "quantity": 1
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "id": 783,
+      "name": "Fresh Asparagus",
+      "is_meal": false,
+      "servings": 3,
+      "serving_units": 0
+    },
+    {
+      "id": 577,
+      "name": "Rainbow Veggie Mix",
+      "is_meal": false,
+      "servings": 2.5,
+      "serving_units": 0
+    },
+    {
+      "id": 511,
+      "name": "Seven Veggie Stir-Fry",
+      "is_meal": false,
+      "servings": 3,
+      "serving_units": 0
+    },
+    {
+      "id": 2029,
+      "name": "Organic Broccoli Florets",
+      "is_meal": false,
+      "servings": 2.5,
+      "serving_units": 2
+    },
+    {
+      "id": 1849,
+      "name": "Spring Mix",
+      "is_meal": false,
+      "servings": 1,
+      "serving_units": 0
+    },
+    {
+      "id": 752,
+      "name": "Microwave-Ready Russet Potato",
+      "is_meal": false,
+      "servings": 1,
+      "serving_units": 0
+    },
+    {
+      "id": 1358,
+      "name": "Fresh Shallot",
+      "is_meal": false,
+      "servings": 7,
+      "serving_units": 0
+    },
+    {
+      "id": 1471,
+      "name": "English Cucumber",
+      "is_meal": false,
+      "servings": 2,
+      "serving_units": 0
+    },
+    {
+      "id": 765,
+      "name": "Red Bell Pepper",
+      "is_meal": false,
+      "servings": 1,
+      "serving_units": 0
+    },
+    {
+      "id": 718,
+      "name": "Fresh Lemon",
+      "is_meal": false,
+      "servings": 1,
+      "serving_units": 1
+    },
+    {
+      "id": 532,
+      "name": "White Corn Tortillas",
+      "is_meal": false,
+      "servings": 6,
+      "serving_units": 0
+    },
+    {
+      "id": 1805,
+      "name": "Vegan Mexican-Style Cheese Shreds",
+      "is_meal": false,
+      "servings": 8,
+      "serving_units": 2
+    },
+    {
+      "id": 770,
+      "name": "Grass-Fed Ground Beef Patties (85/15)",
+      "is_meal": false,
+      "servings": 2,
+      "serving_units": 2
+    },
+    {
+      "id": 1137,
+      "name": "Boneless Center Cut Pork Chops",
+      "is_meal": false,
+      "servings": 3,
+      "serving_units": 0
+    },
+    {
+      "id": 869,
+      "name": "Tomato, Basil & Garlic Ground Chicken Patties",
+      "is_meal": false,
+      "servings": 2,
+      "serving_units": 0
+    },
+    {
+      "id": 727,
+      "name": "Faroe Island Atlantic Salmon Fillets",
+      "is_meal": false,
+      "servings": 2,
+      "serving_units": 0
+    },
+    {
+      "id": 982,
+      "name": "Hot Italian Turkey Sausage",
+      "is_meal": false,
+      "servings": 2,
+      "serving_units": 0
+    },
+    {
+      "id": 1916,
+      "name": "Chicken Fajita with Rice + Beans",
+      "is_meal": true,
+      "servings": 1,
+      "serving_units": 1
+    },
+    {
+      "id": 202,
+      "name": "Organic Braised Lemongrass Tofu Nuggets",
+      "is_meal": false,
+      "servings": 2.5,
+      "serving_units": 0
+    },
+    {
+      "id": 1637,
+      "name": "Teriyaki Chicken with Jasmine Rice",
+      "is_meal": true,
+      "servings": 1,
+      "serving_units": 1
+    },
+    {
+      "id": 795,
+      "name": "Mild Fresh Salsa",
+      "is_meal": false,
+      "servings": 7,
+      "serving_units": 0
+    },
+    {
+      "id": 1135,
+      "name": "Sweet Chili Lime Dipping Cup",
+      "is_meal": false,
+      "servings": 4,
+      "serving_units": 0
+    },
+    {
+      "id": 760,
+      "name": "Organic Seasoned Jasmine Rice",
+      "is_meal": false,
+      "servings": 1,
+      "serving_units": 0
+    },
+    {
+      "id": 1840,
+      "name": "Organic Seasoned White Rice + Black Beans",
+      "is_meal": false,
+      "servings": 1,
+      "serving_units": 0
+    },
+    {
+      "id": 2143,
+      "name": "Gluten Free Fusilli",
+      "is_meal": false,
+      "servings": 6,
+      "serving_units": 0
+    },
+    {
+      "id": 1947,
+      "name": "Rainbow Harvest Salad",
+      "is_meal": true,
+      "servings": 1,
+      "serving_units": 1
+    },
+    {
+      "id": 603,
+      "name": "Garlic and Herb Seasoning",
+      "is_meal": false,
+      "servings": 1,
+      "serving_units": 0
+    },
+    {
+      "id": 711,
+      "name": "Taco Seasoning Blend",
+      "is_meal": false,
+      "servings": 20,
+      "serving_units": 0
+    }
+  ]
+}

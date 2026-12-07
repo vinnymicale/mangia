@@ -244,6 +244,16 @@ model Setting {
   updatedAt DateTime @updatedAt
 }
 
+/// A person the cook plans meals for. Order is lane order on the Plan page.
+model HouseholdMember {
+  id        String     @id @default(cuid())
+  name      String
+  /// Lane order on the Plan page, and the palette slot (sortOrder % 3).
+  sortOrder Int        @default(0)
+  createdAt DateTime   @default(now())
+  slots     PlanSlot[]
+}
+
 /**
  * A recipe name sitting in a week's pool, ready to be dropped onto a day.
  * Scoped to a week rather than a date range so pools group the way the cook
@@ -268,6 +278,10 @@ model PlanItem {
   recipeId  String?
   /// Hungryroot's quantity. Null for anything not imported.
   quantity  Int?
+  /// How many lanes this item can fill before it counts as fully planned.
+  /// Null = not tracked: the item never greys out (e.g. a recipe saved
+  /// without servings).
+  servings  Int?
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 
@@ -287,11 +301,16 @@ model PlanSlot {
   /// breakfast | lunch | dinner.
   meal      String
   itemId    String
+  /// Whose meal this is. Null = no member: either the household is empty
+  /// (the original behaviour) or the slot was planned before members existed.
+  memberId  String?
   /// Several items can share a slot (a main and a side), so order matters.
   sortOrder Int      @default(0)
 
-  item PlanItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  item   PlanItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  member HouseholdMember? @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   @@index([date])
   @@index([itemId])
+  @@index([memberId])
 }

@@ -25,7 +25,7 @@
  * what breaks it — any `//` comment swallows the rest of the single line.
  */
 ;(function () {
-  var VERSION = 1
+  var VERSION = 2
 
   function classify(cart) {
     var items = []
@@ -39,11 +39,15 @@
          bundle itself carries no name. Loose products hang off order_details
          INSIDE each bundle, never at the top level of the cart. */
       if (b.pairing) {
-        items.push({ name: b.pairing.name, quantity: 1, kind: 'recipe' })
+        var item = { name: b.pairing.name, quantity: 1, kind: 'recipe' }
+        var s = b.pairing.servings
+        if (typeof s === 'number' && s > 0 && s % 1 === 0) item.servings = s
+        items.push(item)
         return
       }
       ;(b.order_details || []).forEach(function (d) {
-        var p = products[d.product_id]
+        /* The live API calls it product; product_id is the old name. */
+        var p = products[d.product != null ? d.product : d.product_id]
         if (!p) return
         items.push({
           name: p.name,
