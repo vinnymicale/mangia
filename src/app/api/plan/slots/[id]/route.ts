@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { moveSlot, deleteSlot } from '@/lib/db/plan'
+import { db } from '@/lib/db/client'
 import { MEALS } from '@/app/plan/window'
 
 const moveSchema = z.object({
@@ -8,6 +9,8 @@ const moveSchema = z.object({
     message: 'date must be YYYY-MM-DD',
   }),
   meal: z.enum(MEALS),
+  /** Which lane it lands in. Null drops it into the unassigned lane. */
+  memberId: z.string().min(1).nullable().optional(),
 })
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -25,9 +28,24 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'That is not a valid meal slot.' }, { status: 400 })
   }
 
-  const { date, meal } = parsed.data
+  const { date, meal, memberId } = parsed.data
+
+  if (memberId != null) {
+    const member = await db.householdMember.findUnique({
+      where: { id: memberId },
+      select: { id: true },
+    })
+    if (member === null) {
+      return NextResponse.json({ error: 'That person is no longer here.' }, { status: 400 })
+    }
+  }
+
   try {
-    const entry = await moveSlot(id, { date: new Date(`${date}T00:00:00Z`), meal })
+    const entry = await moveSlot(id, {
+      date: new Date(`${date}T00:00:00Z`),
+      meal,
+      memberId: memberId ?? null,
+    })
     return NextResponse.json(entry)
   } catch {
     return NextResponse.json({ error: 'That slot is no longer there.' }, { status: 404 })

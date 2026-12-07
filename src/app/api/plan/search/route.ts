@@ -12,7 +12,9 @@ export async function GET(request: Request) {
 
   const recipes = await db.recipe.findMany({
     where: { id: { in: ids } },
-    select: { id: true, title: true },
+    // Servings travels with the result so adding a recipe to the week carries
+    // the count it was saved with, rather than making the cook retype it.
+    select: { id: true, title: true, servings: true },
   })
 
   // FTS returns ids in relevance order; findMany does not preserve it.

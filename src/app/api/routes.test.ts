@@ -32,6 +32,14 @@ function post(url: string, body: unknown): Request {
 function del(url: string): Request {
   return new Request(url, { method: 'DELETE' })
 }
+
+function patch(url: string, body: unknown): Request {
+  return new Request(url, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
 let cleanup: () => void
 
 // The db singleton binds DATABASE_URL at construction, once for the whole
@@ -552,20 +560,423 @@ describe('plan item, slot and search routes', () => {
     expect(await response.json()).toEqual({ results: [] })
   })
 
-  it('returns names only for a match', async () => {
+  it('returns names and servings only for a match', async () => {
     const { ensureFtsSchema } = await import('@/lib/db/search')
     await ensureFtsSchema()
     const recipe = await db.recipe.create({
-      data: { title: 'Lemon Risotto', instructions: 'Stir.' },
+      data: { title: 'Lemon Risotto', instructions: 'Stir.', servings: 4 },
     })
     const response = await searchRoute(new Request('http://x/api/plan/search?q=risotto'))
-    const body = (await response.json()) as { results: { id: string; title: string }[] }
-    expect(body.results).toEqual([{ id: recipe.id, title: 'Lemon Risotto' }])
+    const body = (await response.json()) as {
+      results: { id: string; title: string; servings: number | null }[]
+    }
+    // Servings rides along so adding the recipe to a week carries its count;
+    // still no ingredients, which is what the planner must never show.
+    expect(body.results).toEqual([{ id: recipe.id, title: 'Lemon Risotto', servings: 4 }])
     await db.recipe.deleteMany()
   })
 
   it('returns nothing when nothing matches', async () => {
     const response = await searchRoute(new Request('http://x/api/plan/search?q=zzzzqqq'))
     expect(await response.json()).toEqual({ results: [] })
+  })
+})
+
+describe('household routes', () => {
+  let listRoute: typeof import('@/app/api/household/route').GET
+  let createRoute: typeof import('@/app/api/household/route').POST
+  let patchRoute: typeof import('@/app/api/household/[id]/route').PATCH
+  let deleteRoute: typeof import('@/app/api/household/[id]/route').DELETE
+  let createSlot: typeof import('@/app/api/plan/slots/route').POST
+  let createItem: typeof import('@/app/api/plan/items/route').POST
+  let db: typeof import('@/lib/db/client').db
+
+  beforeAll(async () => {
+    ;({ GET: listRoute, POST: createRoute } = await import('@/app/api/household/route'))
+    ;({ PATCH: patchRoute, DELETE: deleteRoute } = await import('@/app/api/household/[id]/route'))
+    ;({ POST: createSlot } = await import('@/app/api/plan/slots/route'))
+    ;({ POST: createItem } = await import('@/app/api/plan/items/route'))
+    ;({ db } = await import('@/lib/db/client'))
+  })
+
+  beforeEach(async () => {
+    await db.planSlot.deleteMany()
+    await db.planItem.deleteMany()
+    await db.householdMember.deleteMany()
+  })
+
+  /** The id param every [id] route takes. */
+  function params(id: string) {
+    return { params: Promise.resolve({ id }) }
+  }
+
+  async function add(name: string): Promise<{ id: string; name: string }> {
+    const response = await createRoute(post('http://x/api/household', { name }))
+    return (await response.json()) as { id: string; name: string }
+  }
+
+  it('creates a member and lists them in lane order', async () => {
+    await add('Vinny')
+    await add('Emily')
+    const body = (await (await listRoute()).json()) as { name: string; sortOrder: number }[]
+    expect(body.map((m) => m.name)).toEqual(['Vinny', 'Emily'])
+    expect(body.map((m) => m.sortOrder)).toEqual([0, 1])
+  })
+
+  it('rejects a blank name', async () => {
+    const response = await createRoute(post('http://x/api/household', { name: '   ' }))
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects a body that is not JSON', async () => {
+    const response = await createRoute(
+      new Request('http://x/api/household', { method: 'POST', body: 'nope' }),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('renames a member', async () => {
+    const member = await add('Vinny')
+    const response = await patchRoute(
+      patch(`http://x/api/household/${member.id}`, { name: 'Vincent' }),
+      params(member.id),
+    )
+    expect(response.status).toBe(200)
+    const body = (await (await listRoute()).json()) as { name: string }[]
+    expect(body[0].name).toBe('Vincent')
+  })
+
+  it('rejects a rename to blank, so a lane keeps its label', async () => {
+    const member = await add('Vinny')
+    const response = await patchRoute(
+      patch(`http://x/api/household/${member.id}`, { name: '  ' }),
+      params(member.id),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects a patch that changes nothing', async () => {
+    const member = await add('Vinny')
+    const response = await patchRoute(
+      patch(`http://x/api/household/${member.id}`, {}),
+      params(member.id),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('moves a member up the lane order', async () => {
+    await add('Vinny')
+    const emily = await add('Emily')
+    await patchRoute(patch(`http://x/api/household/${emily.id}`, { move: 'up' }), params(emily.id))
+    const body = (await (await listRoute()).json()) as { name: string }[]
+    expect(body.map((m) => m.name)).toEqual(['Emily', 'Vinny'])
+  })
+
+  it('reports the planned-meal count on each member', async () => {
+    const vinny = await add('Vinny')
+    const item = (await (
+      await createItem(
+        post('http://x/api/plan/items', {
+          weekStart: '2026-11-23',
+          name: 'Tacos',
+          kind: 'manual',
+          source: 'manual',
+        }),
+      )
+    ).json()) as { id: string }
+    await createSlot(
+      post('http://x/api/plan/slots', {
+        itemId: item.id,
+        date: '2026-11-23',
+        meal: 'dinner',
+        memberId: vinny.id,
+      }),
+    )
+    const body = (await (await listRoute()).json()) as { name: string; slotCount: number }[]
+    expect(body[0]).toMatchObject({ name: 'Vinny', slotCount: 1 })
+  })
+
+  it('deletes a member and their slots', async () => {
+    const vinny = await add('Vinny')
+    const item = (await (
+      await createItem(
+        post('http://x/api/plan/items', {
+          weekStart: '2026-11-23',
+          name: 'Tacos',
+          kind: 'manual',
+          source: 'manual',
+        }),
+      )
+    ).json()) as { id: string }
+    await createSlot(
+      post('http://x/api/plan/slots', {
+        itemId: item.id,
+        date: '2026-11-23',
+        meal: 'dinner',
+        memberId: vinny.id,
+      }),
+    )
+
+    const response = await deleteRoute(del(`http://x/api/household/${vinny.id}`), params(vinny.id))
+    expect(response.status).toBe(200)
+    expect(await db.planSlot.count()).toBe(0)
+    // The food stays on the list; only the person and their lane go.
+    expect(await db.planItem.count()).toBe(1)
+  })
+
+  it('reorders a member to an arbitrary position', async () => {
+    const a = await add('A')
+    await add('B')
+    await add('C')
+    const response = await patchRoute(
+      patch(`http://x/api/household/${a.id}`, { toIndex: 2 }),
+      params(a.id),
+    )
+    expect(response.status).toBe(200)
+    const body = (await (await listRoute()).json()) as { name: string }[]
+    expect(body.map((m) => m.name)).toEqual(['B', 'C', 'A'])
+  })
+
+  it('rejects a negative drop position', async () => {
+    const member = await add('A')
+    const response = await patchRoute(
+      patch(`http://x/api/household/${member.id}`, { toIndex: -1 }),
+      params(member.id),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('treats deleting someone already gone as done', async () => {
+    const response = await deleteRoute(del('http://x/api/household/nope'), params('nope'))
+    expect(response.status).toBe(200)
+  })
+})
+
+describe('plan servings and lanes', () => {
+  let createItem: typeof import('@/app/api/plan/items/route').POST
+  let patchItem: typeof import('@/app/api/plan/items/[id]/route').PATCH
+  let createSlot: typeof import('@/app/api/plan/slots/route').POST
+  let moveSlotRoute: typeof import('@/app/api/plan/slots/[id]/route').PATCH
+  let db: typeof import('@/lib/db/client').db
+
+  beforeAll(async () => {
+    ;({ POST: createItem } = await import('@/app/api/plan/items/route'))
+    ;({ PATCH: patchItem } = await import('@/app/api/plan/items/[id]/route'))
+    ;({ POST: createSlot } = await import('@/app/api/plan/slots/route'))
+    ;({ PATCH: moveSlotRoute } = await import('@/app/api/plan/slots/[id]/route'))
+    ;({ db } = await import('@/lib/db/client'))
+  })
+
+  beforeEach(async () => {
+    await db.planSlot.deleteMany()
+    await db.planItem.deleteMany()
+    await db.householdMember.deleteMany()
+  })
+
+  function params(id: string) {
+    return { params: Promise.resolve({ id }) }
+  }
+
+  async function addItem(servings?: number | null): Promise<{ id: string }> {
+    const response = await createItem(
+      post('http://x/api/plan/items', {
+        weekStart: '2026-11-23',
+        name: 'Fusilli',
+        kind: 'manual',
+        source: 'manual',
+        ...(servings === undefined ? {} : { servings }),
+      }),
+    )
+    return (await response.json()) as { id: string }
+  }
+
+  it('stores servings given at creation', async () => {
+    const item = await addItem(2)
+    expect((await db.planItem.findUnique({ where: { id: item.id } }))?.servings).toBe(2)
+  })
+
+  it('leaves servings unset when none is given', async () => {
+    const item = await addItem()
+    expect((await db.planItem.findUnique({ where: { id: item.id } }))?.servings).toBeNull()
+  })
+
+  it('changes servings without touching anything else', async () => {
+    const item = await addItem(2)
+    const response = await patchItem(
+      patch(`http://x/api/plan/items/${item.id}`, { servings: 4 }),
+      params(item.id),
+    )
+    expect(response.status).toBe(200)
+    expect((await response.json()).servings).toBe(4)
+  })
+
+  it('clears servings back to untracked', async () => {
+    const item = await addItem(2)
+    const response = await patchItem(
+      patch(`http://x/api/plan/items/${item.id}`, { servings: null }),
+      params(item.id),
+    )
+    expect((await response.json()).servings).toBeNull()
+  })
+
+  it('rejects a servings count of zero', async () => {
+    const item = await addItem(2)
+    const response = await patchItem(
+      patch(`http://x/api/plan/items/${item.id}`, { servings: 0 }),
+      params(item.id),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('404s on servings for an item that is gone', async () => {
+    const response = await patchItem(
+      patch('http://x/api/plan/items/nope', { servings: 1 }),
+      params('nope'),
+    )
+    expect(response.status).toBe(404)
+  })
+
+  it('assigns a slot to a member', async () => {
+    const member = await db.householdMember.create({ data: { name: 'Vinny', sortOrder: 0 } })
+    const item = await addItem(1)
+    const response = await createSlot(
+      post('http://x/api/plan/slots', {
+        itemId: item.id,
+        date: '2026-11-23',
+        meal: 'dinner',
+        memberId: member.id,
+      }),
+    )
+    expect(response.status).toBe(201)
+    expect((await response.json()).memberId).toBe(member.id)
+  })
+
+  it('assigns to nobody when no member is given', async () => {
+    const item = await addItem(1)
+    const response = await createSlot(
+      post('http://x/api/plan/slots', {
+        itemId: item.id,
+        date: '2026-11-23',
+        meal: 'dinner',
+      }),
+    )
+    expect((await response.json()).memberId).toBeNull()
+  })
+
+  it('rejects a member who does not exist', async () => {
+    const item = await addItem(1)
+    const response = await createSlot(
+      post('http://x/api/plan/slots', {
+        itemId: item.id,
+        date: '2026-11-23',
+        meal: 'dinner',
+        memberId: 'nobody',
+      }),
+    )
+    expect(response.status).toBe(400)
+    expect(await db.planSlot.count()).toBe(0)
+  })
+
+  it('moves a card between lanes', async () => {
+    const vinny = await db.householdMember.create({ data: { name: 'Vinny', sortOrder: 0 } })
+    const emily = await db.householdMember.create({ data: { name: 'Emily', sortOrder: 1 } })
+    const item = await addItem(2)
+    const slot = (await (
+      await createSlot(
+        post('http://x/api/plan/slots', {
+          itemId: item.id,
+          date: '2026-11-23',
+          meal: 'dinner',
+          memberId: vinny.id,
+        }),
+      )
+    ).json()) as { id: string }
+
+    const response = await moveSlotRoute(
+      patch(`http://x/api/plan/slots/${slot.id}`, {
+        date: '2026-11-23',
+        meal: 'dinner',
+        memberId: emily.id,
+      }),
+      params(slot.id),
+    )
+    expect((await response.json()).memberId).toBe(emily.id)
+  })
+
+  it('fills every lane of a meal in one request', async () => {
+    const { POST: fillRoute } = await import('@/app/api/plan/slots/fill/route')
+    await db.householdMember.create({ data: { name: 'Vinny', sortOrder: 0 } })
+    await db.householdMember.create({ data: { name: 'Emily', sortOrder: 1 } })
+    const item = await addItem(2)
+
+    const response = await fillRoute(
+      post('http://x/api/plan/slots/fill', {
+        itemId: item.id,
+        date: '2026-11-23',
+        meal: 'dinner',
+      }),
+    )
+    expect(response.status).toBe(201)
+    expect((await response.json()).filled).toBe(2)
+    expect(await db.planSlot.count()).toBe(2)
+  })
+
+  it('filling twice adds nothing the second time', async () => {
+    const { POST: fillRoute } = await import('@/app/api/plan/slots/fill/route')
+    await db.householdMember.create({ data: { name: 'Vinny', sortOrder: 0 } })
+    const item = await addItem(1)
+    const body = { itemId: item.id, date: '2026-11-23', meal: 'dinner' }
+    await fillRoute(post('http://x/api/plan/slots/fill', body))
+    const second = await fillRoute(post('http://x/api/plan/slots/fill', body))
+    expect((await second.json()).filled).toBe(0)
+    expect(await db.planSlot.count()).toBe(1)
+  })
+
+  it('rejects a fill for an item that is gone', async () => {
+    const { POST: fillRoute } = await import('@/app/api/plan/slots/fill/route')
+    const response = await fillRoute(
+      post('http://x/api/plan/slots/fill', {
+        itemId: 'nope',
+        date: '2026-11-23',
+        meal: 'dinner',
+      }),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects a fill for a meal outside the set', async () => {
+    const { POST: fillRoute } = await import('@/app/api/plan/slots/fill/route')
+    const item = await addItem(1)
+    const response = await fillRoute(
+      post('http://x/api/plan/slots/fill', {
+        itemId: item.id,
+        date: '2026-11-23',
+        meal: 'brunch',
+      }),
+    )
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects a move to a member who does not exist', async () => {
+    const item = await addItem(1)
+    const slot = (await (
+      await createSlot(
+        post('http://x/api/plan/slots', {
+          itemId: item.id,
+          date: '2026-11-23',
+          meal: 'dinner',
+        }),
+      )
+    ).json()) as { id: string }
+
+    const response = await moveSlotRoute(
+      patch(`http://x/api/plan/slots/${slot.id}`, {
+        date: '2026-11-23',
+        meal: 'dinner',
+        memberId: 'nobody',
+      }),
+      params(slot.id),
+    )
+    expect(response.status).toBe(400)
   })
 })

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { assignSlot, clearWindow } from '@/lib/db/plan'
+import { db } from '@/lib/db/client'
 import { MEALS } from '@/app/plan/window'
 
 const bodySchema = z.object({
@@ -9,6 +10,9 @@ const bodySchema = z.object({
     message: 'date must be YYYY-MM-DD',
   }),
   meal: z.enum(MEALS),
+  // Optional and nullable: a board with no household sends nothing and the
+  // slot belongs to nobody, which is what it did before lanes existed.
+  memberId: z.string().min(1).nullable().optional(),
 })
 
 export async function POST(request: Request) {
@@ -24,9 +28,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'That is not a valid meal slot.' }, { status: 400 })
   }
 
-  const { itemId, date, meal } = parsed.data
+  const { itemId, date, meal, memberId } = parsed.data
+
+  // Checked before the insert rather than read off the foreign-key failure:
+  // the item and the member both sit behind one, and the cook needs to know
+  // which of the two went missing.
+  if (memberId != null) {
+    const member = await db.householdMember.findUnique({
+      where: { id: memberId },
+      select: { id: true },
+    })
+    if (member === null) {
+      return NextResponse.json({ error: 'That person is no longer here.' }, { status: 400 })
+    }
+  }
+
   try {
-    const entry = await assignSlot({ itemId, date: new Date(`${date}T00:00:00Z`), meal })
+    const entry = await assignSlot({
+      itemId,
+      date: new Date(`${date}T00:00:00Z`),
+      meal,
+      memberId: memberId ?? null,
+    })
     return NextResponse.json(entry, { status: 201 })
   } catch {
     // The only way this fails is a foreign key: the item is gone.

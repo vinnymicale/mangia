@@ -14,6 +14,9 @@ const bodySchema = z.object({
   source: z.enum(['mangia', 'hungryroot', 'manual']),
   recipeId: z.string().nullable().optional(),
   quantity: z.number().int().positive().nullable().optional(),
+  // Null is a real value here, not an omission: it means "not tracked", so
+  // the row never greys out.
+  servings: z.number().int().positive().nullable().optional(),
 })
 
 export async function POST(request: Request) {
