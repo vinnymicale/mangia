@@ -11,7 +11,7 @@ export async function addStaple(name: string): Promise<PantryStaple> {
   const existing = await db.pantryStaple.findUnique({ where: { name: normalized } })
   if (existing !== null) return existing
   // A staple points at the canonical ingredient, because
-  // `generateShoppingList` excludes staples by ingredient id.
+  // the shopping list excludes staples by ingredient id.
   const ingredient = await resolveIngredient(normalized)
   return db.pantryStaple.create({
     data: { name: normalized, ingredientId: ingredient.id },
@@ -27,7 +27,7 @@ const KEEPS = /\b(oil|seasoning|dried|salt|pepper flakes)\b/
 
 /**
  * Oils, salt and dried seasonings the recipes use that are not staples yet,
- * most used first. Without them as staples, every list asks for olive oil.
+ * most used first. Without them as staples, every recipe asks for olive oil.
  */
 export async function suggestStaples(limit = 12): Promise<string[]> {
   const [ingredients, staples] = await Promise.all([

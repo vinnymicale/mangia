@@ -7,7 +7,7 @@ import { button } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
 /**
- * Deletes a recipe or a list, then sends the browser somewhere that still
+ * Deletes a recipe, then sends the browser somewhere that still
  * exists. Deletion is the one destructive action in the app, so it asks first
  * and says so plainly rather than relying on an undo that does not exist.
  *

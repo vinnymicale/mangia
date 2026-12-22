@@ -1,0 +1,147 @@
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
+import { emptyList } from './empty-list'
+
+// The e2e database persists across runs, so each test seeds uniquely-titled
+// recipes. The list itself is shared, so each test starts by emptying it.
+async function seed(request: APIRequestContext, suffix: string) {
+  const make = async (title: string, ingredients: object[]) => {
+    const response = await request.post('/api/recipes', {
+      data: { title: `${title} ${suffix}`, instructions: 'Mix and fry.', ingredients, tags: [suffix] },
+    })
+    return (await response.json()).id as string
+  }
+  return [
+    await make('Pancakes', [
+      { quantity: 2, unit: 'cup', ingredient: `flour ${suffix}`, rawText: '2 cups flour' },
+      { quantity: 1, unit: 'cup', ingredient: `milk ${suffix}`, rawText: '1 cup milk' },
+    ]),
+    await make('Waffles', [
+      { quantity: 4, unit: 'tablespoon', ingredient: `flour ${suffix}`, rawText: '4 tbsp flour' },
+    ]),
+  ]
+}
+
+test.beforeEach(({ request }) => emptyList(request))
+
+const line = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name })
+const add = async (page: Page, name: string) => {
+  await page.getByLabel('Add an item').fill(name)
+  await page.getByLabel('Add an item').press('Enter')
+  await expect(line(page, name)).toBeVisible()
+}
+
+test('finds recipes and merges what they need onto the list', async ({ page, request }) => {
+  const id = `merge-${Date.now()}`
+  await seed(request, id)
+  await page.goto('/list')
+  await expect(page.getByText('The list is empty.')).toBeVisible()
+
+  // Found by name, then by ingredient.
+  const search = page.getByLabel('Search recipes to add')
+  await search.fill(`pancakes ${id}`)
+  await expect(page.getByRole('list', { name: 'Recipes', exact: true }).getByRole('listitem')).toHaveCount(1)
+  await page.getByRole('button', { name: `Add Pancakes ${id} to the shopping list` }).click()
+  // The first recipe on the list sets the unit, so it has to land first.
+  await expect(page.getByRole('link', { name: `Pancakes ${id} is on the shopping list` })).toBeVisible()
+  await search.fill(`flour ${id}`)
+  await page.getByRole('button', { name: `Add Waffles ${id} to the shopping list` }).click()
+
+  // 2 cups + 4 tbsp = 2.25 cups, attributed to both recipes.
+  const items = page.getByRole('list', { name: 'Items' })
+  const merged = items.getByRole('listitem').filter({ hasText: `flour ${id}` })
+  await expect(merged).toContainText('2.25 cup')
+  await expect(merged).toContainText(`Pancakes ${id}, Waffles ${id}`)
+
+  // Taking one off leaves the other's share.
+  await page.getByRole('button', { name: `Take Pancakes ${id} off the list` }).click()
+  await expect(merged).toContainText('0.25 cup')
+  await expect(items.getByRole('listitem')).toHaveCount(1)
+  await search.fill('zzz nothing')
+  await expect(page.getByText('No recipe matches that.')).toBeVisible()
+})
+
+test('crosses off, stays put, and clears', async ({ page }) => {
+  await page.goto('/list')
+  for (const name of ['Foil', 'Milk jug', 'Twine']) await add(page, name)
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+  await line(page, 'Foil').getByRole('checkbox').check()
+  await saved
+  await expect(page.getByRole('status')).toHaveText('1 of 3 in the basket')
+
+  await page.reload()
+  const items = page.getByRole('list', { name: 'Items' }).getByRole('listitem')
+  await expect(items).toHaveText(['Foil', 'Milk jug', 'Twine'])
+  await expect(items.first().getByRole('checkbox')).toBeChecked()
+  await expect(items.first().getByText('Foil')).toHaveCSS('text-decoration-line', 'line-through')
+  await expect(items.nth(1).getByText('Milk jug')).toHaveCSS('text-decoration-line', 'none')
+
+  await page.getByRole('button', { name: 'Clear 1 checked' }).click()
+  await expect(items).toHaveText(['Milk jug', 'Twine'])
+  await page.reload()
+  await expect(items).toHaveText(['Milk jug', 'Twine'])
+})
+
+test('groups by aisle, and exports whichever order is showing', async ({ page }) => {
+  await page.goto('/list')
+  for (const name of ['Paper towels', 'Oat milk', 'Red apples', 'Whole milk', 'Bought bread']) await add(page, name)
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+  await line(page, 'Bought bread').getByRole('checkbox').check()
+  await saved
+
+  // As added is what it opens on, and what it prints.
+  await page.getByRole('link', { name: 'Export' }).click()
+  await expect(page).toHaveURL(/\/list\/print$/)
+  const printed = page.getByRole('article').getByRole('listitem')
+  await expect(printed).toHaveText(['Paper towels', 'Oat milk', 'Red apples', 'Whole milk'])
+  await expect(page.getByText('1 already checked off')).toBeVisible()
+  await page.getByRole('link', { name: 'Shopping list' }).click()
+
+  await page.getByRole('button', { name: 'By aisle' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'By aisle' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Dairy & Eggs' }).getByRole('listitem')).toHaveText(['Oat milk', 'Whole milk'])
+
+  await page.getByRole('link', { name: 'Export' }).click()
+  await expect(page).toHaveURL(/view=aisle/)
+  await expect(page.getByRole('article').getByRole('heading', { level: 2 })).toHaveText(['Produce', 'Dairy & Eggs', 'Household'])
+  await expect(printed).toHaveText(['Red apples', 'Oat milk', 'Whole milk', 'Paper towels'])
+
+  // On paper there is only the list.
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByRole('button', { name: 'Print' })).toBeHidden()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden()
+  await expect(printed.first()).toBeVisible()
+})
+
+test('shows a few recipes until asked for more, and filters by tag', async ({ page, request }) => {
+  const id = `few-${Date.now()}`
+  for (let i = 0; i < 5; i += 1) await seed(request, `${id}-${i}`)
+  await page.goto('/list')
+  const rows = page.getByRole('list', { name: 'Recipes', exact: true }).getByRole('listitem')
+  await expect(rows).toHaveCount(8)
+  await page.getByRole('button', { name: /^Show more/ }).click()
+  await expect.poll(() => rows.count()).toBeGreaterThan(8)
+  await page.getByLabel('Tag', { exact: true }).selectOption(`${id}-3`)
+  await expect(rows).toHaveCount(2)
+})
+
+test('adds a recipe from its card and from its page, in one tap', async ({ page, request }) => {
+  const id = `addto-${Date.now()}`
+  const [, waffles] = await seed(request, id)
+
+  await page.goto(`/?tag=${id}`)
+  await page.getByRole('button', { name: `Add Pancakes ${id} to the shopping list` }).click()
+  await expect(page.getByRole('link', { name: `Pancakes ${id} is on the shopping list` })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`tag=${id}`))
+
+  await page.goto(`/recipes/${waffles}`)
+  await page.getByRole('button', { name: 'Add to list' }).click()
+  await page.getByRole('link', { name: 'On the list' }).click()
+  await expect(page).toHaveURL(/\/list$/)
+  await expect(line(page, `flour ${id}`)).toContainText('2.25 cup')
+})
+
+test('an old list address leads to the list', async ({ page }) => {
+  await page.goto('/lists/some-old-id')
+  await expect(page).toHaveURL(/\/list$/)
+})

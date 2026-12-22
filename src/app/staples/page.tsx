@@ -21,7 +21,7 @@ export default async function StaplesPage() {
   return (
     <div className="grid grid-cols-1 items-start gap-14 xl:grid-cols-2 xl:gap-10">
       <section>
-        <PageTitle lede="Things you always have. New shopping lists leave them off by default.">
+        <PageTitle lede="Things you always have. Recipes leave them off the shopping list.">
           Staples
         </PageTitle>
         <StaplesEditor

@@ -1,11 +1,10 @@
 import { db } from './client'
+import { categorize } from './categories'
 import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
-import { resolveIngredient, findUnknownNames } from './ingredients'
-import { createPlanItem, listWeekRecipes } from './plan'
-import { formatSale } from '@/lib/flyer/flyer-shared'
+import { resolveIngredient, findUnknownNames, normalizeIngredientName } from './ingredients'
+import { listWeekRecipes } from './plan'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
-import { formatQuantity } from '@/lib/utils'
 import {
   normalizeUnit,
   areUnitsCompatible,
@@ -112,362 +111,230 @@ function convertQuantity(
   return (quantity * fromFactor) / toFactor
 }
 
+/** The one list there is. The migration that made it one gave it this id. */
+const LIST_ID = 'list'
+
+async function ensureList(tx: Pick<typeof db, 'shoppingList'>): Promise<void> {
+  await tx.shoppingList.upsert({
+    where: { id: LIST_ID },
+    create: { id: LIST_ID, name: 'Shopping list' },
+    update: {},
+  })
+}
+
+/** Every line, in the order it was added. */
+export async function getShoppingList() {
+  return db.shoppingListItem.findMany({
+    where: { listId: LIST_ID },
+    include: {
+      ingredient: true,
+      sources: { include: { recipe: { select: { id: true, title: true } } } },
+    },
+    orderBy: { sortOrder: 'asc' },
+  })
+}
+
 /**
- * The merged ingredients of some recipes. An id given twice is cooked twice,
- * so its ingredients count twice.
+ * Recipes with something still to buy. Once everything a recipe wanted is
+ * bought it no longer counts, so it can be added again for another week.
  */
-async function mergeRecipes(recipeIds: string[], excludeStaples: boolean): Promise<MergedItem[]> {
-  const [recipes, stapleRows] = await Promise.all([
+export async function recipesOnList(): Promise<Set<string>> {
+  const sources = await db.shoppingItemSource.findMany({
+    where: { item: { listId: LIST_ID, checked: false } },
+    select: { recipeId: true },
+    distinct: ['recipeId'],
+  })
+  return new Set(sources.map((source) => source.recipeId))
+}
+
+/**
+ * Puts recipes on the list, staples left off, and returns how many lines that
+ * touched. An id given twice is cooked twice, so it counts twice.
+ *
+ * Amounts are added to a line already there only while it is unbought. A
+ * checked line is a record of what is in the basket and stays as it is, so
+ * needing more of it starts a new line. A typed line stays as it was typed.
+ */
+async function addRecipes(recipeIds: string[]): Promise<number> {
+  const [recipes, staples] = await Promise.all([
     db.recipe.findMany({
       where: { id: { in: recipeIds } },
-      include: { ingredients: { include: { ingredient: true } } },
+      include: { ingredients: { include: { ingredient: true }, orderBy: { sortOrder: 'asc' } } },
     }),
-    excludeStaples ? db.pantryStaple.findMany() : [],
+    db.pantryStaple.findMany({ select: { ingredientId: true } }),
   ])
-  const staples = new Set(stapleRows.map((staple) => staple.ingredientId))
-
-  const rows: MergeRow[] = []
-  for (const recipe of recipes) {
-    const times = recipeIds.filter((id) => id === recipe.id).length
-    for (const row of recipe.ingredients) {
-      if (staples.has(row.ingredientId)) continue
-      const merge: MergeRow = {
-        ingredientId: row.ingredientId,
-        name: row.ingredient.name,
-        category: row.ingredient.category,
-        quantity: row.quantity,
-        unit: row.unit,
-        recipeId: recipe.id,
-        rawText: row.rawText,
-      }
-      for (let i = 0; i < times; i += 1) rows.push(merge)
-    }
-  }
-  return mergeIngredients(rows)
-}
-
-/** One merged line as a row to create, with the recipes that wanted it. */
-function toItemData(item: MergedItem, sortOrder: number) {
-  return {
-    ingredientId: item.ingredientId,
-    quantity: item.quantity,
-    unit: item.unit,
-    note: item.rawTexts.join('; '),
-    sortOrder,
-    sources: { create: item.sourceRecipeIds.map((recipeId) => ({ recipeId })) },
-  }
-}
-
-export async function generateShoppingList(
-  recipeIds: string[],
-  opts: { name?: string; excludeStaples?: boolean } = {},
-): Promise<string> {
-  const merged = await mergeRecipes([...new Set(recipeIds)], opts.excludeStaples ?? false)
-  const list = await db.shoppingList.create({
-    data: {
-      name: opts.name ?? `Shopping list ${new Date().toLocaleDateString()}`,
-      items: { create: merged.map(toItemData) },
-    },
-  })
-  return list.id
-}
-
-export interface ExistingLine {
-  id: string
-  ingredientId: string | null
-  quantity: number | null
-  unit: string | null
-  checked: boolean
-  changeNote: string | null
-  /** False for a line the cook typed, which an update never touches. */
-  generated: boolean
-}
-
-export interface LineUpdate {
-  id: string
-  item: MergedItem
-  sortOrder: number
-  checked: boolean
-  changeNote: string | null
-}
-
-export interface ListUpdate {
-  create: { item: MergedItem; sortOrder: number }[]
-  update: LineUpdate[]
-  /** Unchecked, and no recipe needs them any more. */
-  remove: string[]
-  /** Checked, so already bought: kept, though no recipe needs them now. */
-  orphaned: string[]
-}
-
-/** Converted sums pick up float noise, which is not a bigger quantity. */
-const MORE = 1.001
-
-/** What a line says when it was bought and then a recipe wanted more. */
-function moreNeeded(line: { quantity: number | null; unit: string | null }): string {
-  const was = [formatQuantity(line.quantity), line.unit].filter(Boolean).join(' ')
-  return was === '' ? 'More needed' : `More needed: you had ${was}`
-}
-
-/**
- * Works out what a week's list needs to match its recipes again, without
- * losing what has been done to it. A line is the same line when the ingredient
- * matches and the units add up. A check survives unless more is now needed,
- * because "bought" was true of the smaller amount only.
- */
-export function planListUpdate(existing: ExistingLine[], merged: MergedItem[]): ListUpdate {
-  const left = existing.filter((line) => line.generated)
-  const plan: ListUpdate = { create: [], update: [], remove: [], orphaned: [] }
-
-  for (const [sortOrder, item] of merged.entries()) {
-    const index = left.findIndex(
-      (line) => line.ingredientId === item.ingredientId && unitsMerge(line.unit, item.unit),
-    )
-    if (index === -1) {
-      plan.create.push({ item, sortOrder })
-      continue
-    }
-    const [line] = left.splice(index, 1)
-    const before =
-      line.quantity === null ? null : convertQuantity(line.quantity, line.unit, item.unit)
-    const after = item.quantity
-    const more = after !== null && (before === null || after > before * MORE)
-    const less = before !== null && (after === null || after * MORE < before)
-
-    let { changeNote } = line
-    if (more && line.checked) {
-      changeNote = moreNeeded(line)
-    } else if (less) {
-      changeNote = null
-    }
-    plan.update.push({
-      id: line.id, item, sortOrder, checked: line.checked && !more, changeNote,
-    })
-  }
-
-  for (const line of left) (line.checked ? plan.orphaned : plan.remove).push(line.id)
-  return plan
-}
-
-const WEEK_OF = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-
-/**
- * Makes the week's shopping list, or brings the one it has up to date with the
- * week's recipes and the current flyer. Null when the week has no list and no
- * recipes to make one from.
- */
-export async function syncWeekList(week: Date, now: Date): Promise<string | null> {
-  const weekStart = startOfWeek(week)
-  const [picks, flyer, existing] = await Promise.all([
-    listWeekRecipes(weekStart),
-    getFlyerForWeek(weekStart, calendarDay(now)),
-    db.shoppingList.findUnique({ where: { weekStart }, include: { items: true } }),
-  ])
-  const recipeIds = picks.flatMap((pick) => pick.recipeId ?? [])
-  if (existing === null && recipeIds.length === 0) return null
-
-  const merged = await mergeRecipes(recipeIds, true)
-  const plan = planListUpdate(
-    (existing?.items ?? []).map((item) => ({
-      ...item,
-      // Every generated line carries its recipes' wording and a typed one never
-      // does. The recipe links will not do: they go when a recipe is deleted.
-      generated: item.note !== null,
-    })),
-    merged,
+  const always = new Set(staples.map((staple) => staple.ingredientId))
+  const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
+  // One recipe at a time, so each line knows how much each recipe wanted.
+  const wanted = recipeIds.flatMap((recipeId) =>
+    mergeIngredients(
+      (byId.get(recipeId)?.ingredients ?? [])
+        .filter((row) => !always.has(row.ingredientId))
+        .map((row) => ({
+          ingredientId: row.ingredientId,
+          name: row.ingredient.name,
+          category: row.ingredient.category,
+          quantity: row.quantity,
+          unit: row.unit,
+          recipeId,
+          rawText: row.rawText,
+        })),
+    ).map((item) => ({ ...item, recipeId })),
   )
-  const wasChecked = new Set(existing?.items.flatMap((item) => (item.checked ? item.id : [])))
-  // With no usable flyer, sales already on the list stay as they were.
-  const sales = flyer && flyer.status !== 'expired' ? (await listSales(flyer)).sales : null
-  const saleOf = (ingredientId: string | null) => {
-    const item = ingredientId === null ? undefined : sales?.get(ingredientId)
-    return { flyerItemId: item?.id ?? null, saleNote: item ? formatSale(item) : null }
-  }
 
-  return db.$transaction(
+  await db.$transaction(
     async (tx) => {
-      const listId =
-        existing?.id ??
-        (await tx.shoppingList.create({
-          data: { name: `Week of ${WEEK_OF.format(weekStart)}`, weekStart },
-        })).id
-
-      // The plan was made from a read a moment ago, and someone may be in the
-      // shop. So a line checked since then is not removed, and a check is only
-      // written where the plan takes one away.
-      await tx.shoppingListItem.deleteMany({ where: { id: { in: plan.remove }, checked: false } })
-      await tx.shoppingItemSource.deleteMany({
-        where: {
-          shoppingListItemId: { in: [...plan.orphaned, ...plan.update.map((line) => line.id)] },
-        },
+      await ensureList(tx)
+      const lines = await tx.shoppingListItem.findMany({
+        where: { listId: LIST_ID },
+        orderBy: { sortOrder: 'asc' },
       })
-      for (const { id, item, sortOrder, checked, changeNote } of plan.update) {
+      let sortOrder = lines.at(-1)?.sortOrder ?? -1
+
+      for (const { recipeId, ...item } of wanted) {
+        const note = item.rawTexts.join('; ')
+        const line = lines.find(
+          (row) =>
+            !row.checked &&
+            // Generated lines carry the recipe's wording; typed ones have none.
+            row.note !== null &&
+            row.ingredientId === item.ingredientId &&
+            unitsMerge(row.unit, item.unit),
+        )
+        if (line === undefined) {
+          sortOrder += 1
+          lines.push(
+            await tx.shoppingListItem.create({
+              data: {
+                listId: LIST_ID,
+                ingredientId: item.ingredientId,
+                quantity: item.quantity,
+                unit: item.unit,
+                note,
+                sortOrder,
+                sources: { create: { recipeId, quantity: item.quantity } },
+              },
+            }),
+          )
+          continue
+        }
+
+        const share =
+          item.quantity === null ? null : convertQuantity(item.quantity, item.unit, line.unit)
+        if (share !== null) line.quantity = (line.quantity ?? 0) + share
+        line.note = `${line.note}; ${note}`
         await tx.shoppingListItem.update({
-          where: { id },
-          data: {
-            ...toItemData(item, sortOrder),
-            changeNote,
-            ...(!checked && wasChecked.has(id) ? { checked } : {}),
-          },
+          where: { id: line.id },
+          data: { quantity: line.quantity, note: line.note },
+        })
+        const key = { shoppingListItemId: line.id, recipeId }
+        const source = await tx.shoppingItemSource.findUnique({
+          where: { shoppingListItemId_recipeId: key },
+        })
+        const quantity = share === null ? (source?.quantity ?? null) : (source?.quantity ?? 0) + share
+        await tx.shoppingItemSource.upsert({
+          where: { shoppingListItemId_recipeId: key },
+          create: { ...key, quantity },
+          update: { quantity },
         })
       }
-      for (const { item, sortOrder } of plan.create) {
-        await tx.shoppingListItem.create({ data: { listId, ...toItemData(item, sortOrder) } })
-      }
-
-      if (sales) {
-        const lines = await tx.shoppingListItem.findMany({ where: { listId } })
-        for (const line of lines) {
-          const sale = saleOf(line.ingredientId)
-          if (sale.flyerItemId === line.flyerItemId && sale.saleNote === line.saleNote) continue
-          await tx.shoppingListItem.update({ where: { id: line.id }, data: sale })
-        }
-      }
-      return listId
     },
     { timeout: 30_000 },
   )
+  return wanted.length
 }
 
 /**
- * Adds one recipe to a list that already exists. Its amounts go onto the lines
- * already there, and a line that was bought is unchecked if that takes it past
- * what was bought. Adding a recipe the list already has changes nothing.
- *
- * A week's list is worked out from the plan, so there the recipe goes on the
- * plan: a line put straight on the list would be gone at the next update.
- *
- * Null when the list or the recipe does not exist.
+ * Adds one recipe. `already` when it is on the list and not all bought, and
+ * `nothing` when everything in it is a staple. Null when there is no such recipe.
  */
 export async function addRecipeToList(
-  listId: string,
   recipeId: string,
-  now: Date,
-): Promise<{ added: boolean } | null> {
-  const [list, recipe] = await Promise.all([
-    db.shoppingList.findUnique({ where: { id: listId }, select: { weekStart: true } }),
-    db.recipe.findUnique({ where: { id: recipeId }, select: { title: true, servings: true } }),
-  ])
-  if (list === null || recipe === null) return null
+): Promise<'added' | 'already' | 'nothing' | null> {
+  if ((await db.recipe.count({ where: { id: recipeId } })) === 0) return null
+  if ((await recipesOnList()).has(recipeId)) return 'already'
+  return (await addRecipes([recipeId])) > 0 ? 'added' : 'nothing'
+}
 
-  if (list.weekStart !== null) {
-    const { weekStart } = list
-    const planned = (await listWeekRecipes(weekStart)).some((pick) => pick.recipeId === recipeId)
-    if (!planned) {
-      await createPlanItem({
-        weekStart, name: recipe.title, kind: 'recipe', source: 'mangia',
-        recipeId, servings: recipe.servings,
-      })
-    }
-    await syncWeekList(weekStart, now)
-    return { added: !planned }
-  }
-
-  const merged = await mergeRecipes([recipeId], true)
-  return db.$transaction(async (tx) => {
-    const lines = await tx.shoppingListItem.findMany({
-      where: { listId },
-      include: { sources: true },
-      orderBy: { sortOrder: 'asc' },
+/**
+ * Takes a recipe's share back off the unbought lines, and drops the lines
+ * nothing else wanted. Bought lines stay. A planned recipe taken off can be put
+ * back from its week.
+ */
+export async function removeRecipeFromList(recipeId: string): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const sources = await tx.shoppingItemSource.findMany({
+      where: { recipeId, item: { listId: LIST_ID, checked: false } },
+      include: { item: { include: { _count: { select: { sources: true } } } } },
     })
-    if (lines.some((line) => line.sources.some((source) => source.recipeId === recipeId))) {
-      return { added: false }
-    }
-
-    let sortOrder = Math.max(-1, ...lines.map((line) => line.sortOrder))
-    for (const item of merged) {
-      // A typed line has no note, and is left as it was typed.
-      const line = lines.find(
-        (row) =>
-          row.note !== null &&
-          row.ingredientId === item.ingredientId &&
-          unitsMerge(row.unit, item.unit),
-      )
-      if (line === undefined) {
-        sortOrder += 1
-        await tx.shoppingListItem.create({ data: { listId, ...toItemData(item, sortOrder) } })
+    for (const { item, quantity } of sources) {
+      if (item._count.sources === 1) {
+        await tx.shoppingListItem.delete({ where: { id: item.id } })
         continue
       }
-      const extra =
-        item.quantity === null ? null : convertQuantity(item.quantity, item.unit, line.unit)
+      const left = item.quantity === null || quantity === null ? item.quantity : item.quantity - quantity
       await tx.shoppingListItem.update({
-        where: { id: line.id },
-        data: {
-          quantity: extra === null ? line.quantity : (line.quantity ?? 0) + extra,
-          note: [line.note, ...item.rawTexts].filter(Boolean).join('; '),
-          sources: { create: { recipeId } },
-          ...(line.checked && extra !== null
-            ? { checked: false, changeNote: moreNeeded(line) }
-            : {}),
-        },
+        where: { id: item.id },
+        // Nothing left over means the others gave no amount, only a name.
+        data: { quantity: left !== null && left < 0.001 ? null : left },
+      })
+      await tx.shoppingItemSource.delete({
+        where: { shoppingListItemId_recipeId: { shoppingListItemId: item.id, recipeId } },
       })
     }
-    return { added: true }
+    const recipe = await tx.recipe.findUnique({ where: { id: recipeId }, select: { title: true } })
+    await tx.planItem.updateMany({
+      where: { OR: [{ recipeId }, ...(recipe ? [{ recipeId: null, name: recipe.title }] : [])] },
+      data: { listedAt: null },
+    })
   })
 }
 
-/** Every list, newest first, and whether each already has the recipe on it. */
-export async function listsForRecipe(recipeId: string) {
-  const lists = await db.shoppingList.findMany({
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      name: true,
-      weekStart: true,
-      items: { where: { sources: { some: { recipeId } } }, select: { id: true }, take: 1 },
-    },
+/**
+ * Puts a week's planned recipes on the list, each once however often this is
+ * asked. A recipe already put there from its own page is not added again.
+ * Returns how many recipes were new.
+ */
+export async function addWeekToList(week: Date, now: Date): Promise<number> {
+  const [picks, onList] = await Promise.all([listWeekRecipes(week), recipesOnList()])
+  const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed)
+  const fromPlan = new Set(picks.filter((pick) => pick.listed).map((pick) => pick.recipeId))
+
+  const adding: string[] = []
+  for (const { recipeId } of fresh) {
+    if (recipeId === null) continue
+    if (onList.has(recipeId) && !fromPlan.has(recipeId)) {
+      // That one is this one. A second helping in the same week still counts.
+      fromPlan.add(recipeId)
+      continue
+    }
+    adding.push(recipeId)
+  }
+  if (adding.length > 0) await addRecipes(adding)
+  await db.planItem.updateMany({
+    where: { id: { in: fresh.map((pick) => pick.itemId) } },
+    data: { listedAt: now },
   })
-  return lists.map(({ id, name, weekStart, items }) => ({
-    id, name, weekly: weekStart !== null, hasRecipe: items.length > 0,
-  }))
+  return adding.length
 }
 
-/** The id of the list a week already has, if any. */
-export async function getWeekListId(week: Date): Promise<string | null> {
-  const list = await db.shoppingList.findUnique({
-    where: { weekStart: startOfWeek(week) },
-    select: { id: true },
-  })
-  return list?.id ?? null
+/** Sale prices running today, by ingredient. Empty with no flyer, or an old one. */
+export async function listCurrentSales(now: Date) {
+  const today = calendarDay(now)
+  const flyer = await getFlyerForWeek(startOfWeek(today), today)
+  if (!flyer || flyer.status === 'expired' || flyer.startsOn > today) return null
+  return { endsOn: flyer.endsOn, sales: (await listSales(flyer)).sales }
 }
 
-export async function getShoppingList(id: string) {
-  return db.shoppingList.findUnique({
-    where: { id },
-    include: {
-      items: {
-        include: {
-          ingredient: true,
-          sources: { include: { recipe: true } },
-          flyerItem: { include: { flyer: { select: { endsOn: true } } } },
-        },
-        orderBy: { sortOrder: 'asc' },
-      },
-    },
-  })
+export async function toggleItemChecked(itemId: string, checked: boolean): Promise<void> {
+  await db.shoppingListItem.update({ where: { id: itemId }, data: { checked } })
 }
 
-export async function listShoppingLists() {
-  return db.shoppingList.findMany({ orderBy: { createdAt: 'desc' } })
-}
-
-export async function toggleItemChecked(
-  itemId: string,
-  checked: boolean,
-): Promise<void> {
-  await db.shoppingListItem.update({
-    where: { id: itemId },
-    // Checking it off again is the answer to "more needed".
-    data: checked ? { checked, changeNote: null } : { checked },
-  })
-}
-
-export async function addManualItem(
-  listId: string,
-  input: { name: string; quantity?: number | null; unit?: string | null },
-) {
-  const count = await db.shoppingListItem.count({ where: { listId } })
-
+export async function addManualItem(input: {
+  name: string
+  quantity?: number | null
+  unit?: string | null
+}) {
   // A shopping list is not only food: "batteries" and "foil" belong on it, but
   // creating an Ingredient for them would leak into pantry matching and the
   // unknown-ingredient prompts forever. So the name is only linked when it
@@ -475,39 +342,45 @@ export async function addManualItem(
   // that does not write, unlike resolveIngredient, which creates before it can
   // report isNew. Anything else is kept verbatim as manualText.
   const [unknown] = await findUnknownNames([input.name])
-  const ingredient =
-    unknown === undefined ? await resolveIngredient(input.name) : null
+  const ingredient = unknown === undefined ? await resolveIngredient(input.name) : null
 
-  return db.shoppingListItem.create({
-    data: {
-      listId,
-      ingredientId: ingredient?.id ?? null,
-      manualText: ingredient === null ? input.name.trim() : null,
-      quantity: input.quantity ?? null,
-      unit: input.unit ?? null,
-      sortOrder: count,
-    },
-    include: { ingredient: true },
+  return db.$transaction(async (tx) => {
+    await ensureList(tx)
+    const last = await tx.shoppingListItem.aggregate({
+      where: { listId: LIST_ID },
+      _max: { sortOrder: true },
+    })
+    return tx.shoppingListItem.create({
+      data: {
+        listId: LIST_ID,
+        ingredientId: ingredient?.id ?? null,
+        manualText: ingredient === null ? input.name.trim() : null,
+        quantity: input.quantity ?? null,
+        unit: input.unit ?? null,
+        sortOrder: (last._max.sortOrder ?? -1) + 1,
+      },
+      include: { ingredient: true },
+    })
   })
 }
 
-/**
- * Removes a list and, by cascade, its items and their recipe sources. Returns
- * false when no such list exists, so the route can answer 404.
- */
-export async function deleteShoppingList(id: string): Promise<boolean> {
-  const { count } = await db.shoppingList.deleteMany({ where: { id } })
-  return count > 0
-}
-
-/**
- * Drops the items already in the basket, returning how many went so the caller
- * can say. Scoped to the one list: the same ingredient is often checked off on
- * another list that has not been shopped yet.
- */
-export async function clearCheckedItems(listId: string): Promise<number> {
+/** Drops what is already in the basket, returning how many lines went. */
+export async function clearCheckedItems(): Promise<number> {
   const { count } = await db.shoppingListItem.deleteMany({
-    where: { listId, checked: true },
+    where: { listId: LIST_ID, checked: true },
   })
   return count
+}
+
+/**
+ * Where a line is found in the store. Read from its name each time rather than
+ * from the ingredient's saved category, which was guessed once when it was
+ * created, and so that typed lines are placed too.
+ */
+export function aisleOf(item: {
+  manualText: string | null
+  ingredient: { name: string; category: string | null } | null
+}): string | null {
+  const name = item.ingredient?.name ?? item.manualText ?? ''
+  return categorize(normalizeIngredientName(name)) ?? item.ingredient?.category ?? null
 }

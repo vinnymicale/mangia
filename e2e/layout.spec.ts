@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-const PAGES = ['/', '/pantry', '/lists', '/plan', '/plan/shop', '/flyer', '/diary', '/staples', '/ingredients', '/settings']
+const PAGES = ['/', '/pantry', '/list', '/list/print', '/plan', '/plan/shop', '/flyer', '/diary', '/staples', '/ingredients', '/settings']
 
 test('no page scrolls sideways, from a phone to a large monitor', async ({ page }) => {
   for (const width of [360, 768, 1024, 1280, 2560]) {

@@ -34,7 +34,7 @@ within reach, with the gaps called out.
 
 ![Searching by ingredients on hand](docs/screenshots/search.png)
 
-**Shopping list** — pick some recipes and the ingredients merge across them,
+**Shopping list** — add some recipes and the ingredients merge across them,
 with each line tracing back to the recipes that wanted it.
 
 ![A shopping list merged from three recipes](docs/screenshots/shopping-list.png)
@@ -249,13 +249,13 @@ lifts the limit.
 - **Leftovers** — the other way round: "what uses this?" Name the half tub of
   ricotta and see recipes ranked on how little else they need.
 - **Plan** — the weeks ahead, and **Plan this week's shop**: load the Market
-  Basket flyer, pick from recipes that use what is on sale, and make one list
-  with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
-- **Lists** — shopping lists merged across recipes, each line tracing back to
-  the recipes that wanted it. Staples you always have are skipped by
-  default. Find recipes by name, ingredient, tag or time, or use **Add to
-  list** on any recipe or its card. A week's list can be updated when its recipes change, keeping what
-  is already checked.
+  Basket flyer, pick from recipes that use what is on sale, and put them on
+  the shopping list with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
+- **List** — the one shopping list, kept going from week to week. Type things
+  in, use **Add to list** on any recipe or its card, or fill it from a week's
+  plan. Ingredients merge across recipes, and staples are left off. Checked
+  items are crossed out until you clear them. Show it as added or by aisle, and
+  **Export** prints it in that order.
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.
 - **Staples** — what you always have on hand, plus a tag editor for renaming

@@ -150,6 +150,8 @@ export interface WeekRecipe {
   kind: string
   /** Null when nothing in the library goes by that name. */
   recipeId: string | null
+  /** Already put on the shopping list. */
+  listed: boolean
 }
 
 /**
@@ -170,6 +172,7 @@ export async function listWeekRecipes(weekStart: Date): Promise<WeekRecipe[]> {
     name: item.recipe?.title ?? item.name,
     kind: item.kind,
     recipeId: item.recipeId ?? idByTitle.get(titleKey(item.name)) ?? null,
+    listed: item.listedAt !== null,
   }))
 }
 

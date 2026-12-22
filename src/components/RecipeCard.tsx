@@ -25,8 +25,8 @@ export interface RecipeCardProps {
    * is hard to rank a grid of cards by at a glance.
    */
   coverage?: number
-  /** Puts an "add to a list" button in the meta row. */
-  addToList?: boolean
+  /** Whether it is on the shopping list. Given at all, the card gets a button for it. */
+  onList?: boolean
 }
 
 export function RecipeCard({
@@ -40,7 +40,7 @@ export function RecipeCard({
   footnote,
   subtitle,
   coverage,
-  addToList = false,
+  onList,
 }: RecipeCardProps) {
   const total = (prepMinutes ?? 0) + (cookMinutes ?? 0)
   const hasTime = subtitle === undefined && total > 0
@@ -98,7 +98,7 @@ export function RecipeCard({
           className={cn(
             'mt-auto flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-(--color-border) pt-[11px] text-xs text-(--color-ink-2)',
             // Room for the button laid over the end of this row.
-            addToList && 'min-h-[37px] pr-28',
+            onList !== undefined && 'min-h-[37px] pr-28',
           )}
         >
           <span className="flex items-center gap-1.5">
@@ -121,9 +121,9 @@ export function RecipeCard({
       </Link>
       {/* Beside the link rather than in it: a button inside an anchor is invalid
           markup, and pressing it would open the recipe as well. */}
-      {addToList && (
+      {onList !== undefined && (
         <div className="absolute right-3 bottom-[15px]">
-          <AddToList recipe={{ id, title }} compact />
+          <AddToList recipe={{ id, title }} onList={onList} compact />
         </div>
       )}
     </div>

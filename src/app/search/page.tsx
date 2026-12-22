@@ -1,4 +1,5 @@
 import { db } from '@/lib/db/client'
+import { recipesOnList } from '@/lib/db/shoppingList'
 import { searchRecipes } from '@/lib/db/search'
 import { RecipeCard } from '@/components/RecipeCard'
 import { PageTitle, button, field } from '@/components/ui'
@@ -16,6 +17,7 @@ export default async function SearchPage({
   const ids = query === '' ? [] : await searchRecipes(query)
   const found =
     ids.length === 0 ? [] : await db.recipe.findMany({ where: { id: { in: ids } } })
+  const onList = await recipesOnList()
   // FTS returns ids in relevance order; findMany does not preserve it.
   const ranked = ids
     .map((id) => found.find((recipe) => recipe.id === id))
@@ -48,7 +50,7 @@ export default async function SearchPage({
         <ul className="mt-8 card-grid">
           {ranked.map((recipe) => (
             <li key={recipe.id}>
-              <RecipeCard {...recipe} addToList />
+              <RecipeCard {...recipe} onList={onList.has(recipe.id)} />
             </li>
           ))}
         </ul>

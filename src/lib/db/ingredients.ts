@@ -76,7 +76,7 @@ export async function resolveIngredientsIn(
     // would otherwise lose the race against the unique index on name.
     const created = await tx.ingredient.upsert({
       where: { name },
-      // The aisle is guessed once, at creation, so shopping lists group
+      // The aisle is guessed once, at creation, so the shopping list groups
       // correctly without a per-render classification pass.
       create: { name, category: categorize(name) },
       update: {},

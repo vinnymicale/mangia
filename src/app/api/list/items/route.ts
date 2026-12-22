@@ -1,29 +1,31 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import {
-  toggleItemChecked,
   addManualItem,
+  aisleOf,
   clearCheckedItems,
+  getShoppingList,
+  toggleItemChecked,
 } from '@/lib/db/shoppingList'
 
 const PostSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1),
   quantity: z.number().nullable().default(null),
   unit: z.string().nullable().default(null),
 })
 
 const PatchSchema = z.object({ itemId: z.string().min(1), checked: z.boolean() })
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params
+export async function GET() {
+  return NextResponse.json({ items: await getShoppingList() })
+}
+
+export async function POST(request: Request) {
   const parsed = PostSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     return NextResponse.json({ error: 'Expected a "name" field.' }, { status: 400 })
   }
-  const item = await addManualItem(id, parsed.data)
+  const item = await addManualItem(parsed.data)
   return NextResponse.json(
     {
       id: item.id,
@@ -34,20 +36,15 @@ export async function POST(
       quantity: item.quantity,
       unit: item.unit,
       checked: item.checked,
-      note: item.note,
-      // The list groups by category, so it has to come back with the item or
-      // every newly added row lands in "Other" until the page is reloaded.
-      category: item.ingredient?.category ?? null,
+      category: aisleOf(item),
+      sourceTitles: [],
+      sale: null,
     },
     { status: 201 },
   )
 }
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  await params
+export async function PATCH(request: Request) {
   const parsed = PatchSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     return NextResponse.json({ error: 'Expected "itemId" and "checked".' }, { status: 400 })
@@ -56,14 +53,7 @@ export async function PATCH(
   return NextResponse.json({ ok: true })
 }
 
-/**
- * Clears the checked items off a list. Scoped to the list in the path, so
- * there is no body to validate -- there is nothing else this can mean.
- */
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params
-  return NextResponse.json({ removed: await clearCheckedItems(id) })
+/** Clears what is checked. There is no body: nothing else this can mean. */
+export async function DELETE() {
+  return NextResponse.json({ removed: await clearCheckedItems() })
 }

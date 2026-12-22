@@ -12,7 +12,7 @@ test('main navigation is present', async ({ page }) => {
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Main' })
   await expect(nav.getByRole('link', { name: 'Recipes' })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Lists' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'List' })).toBeVisible()
   // Pantry search is its own destination, not a second box on /search.
   await expect(nav.getByRole('link', { name: 'Pantry' })).toBeVisible()
 })

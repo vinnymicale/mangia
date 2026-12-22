@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type APIRequestContext } from '@playwright/test'
+import { emptyList } from './empty-list'
 
 const flyer = JSON.parse(readFileSync('src/lib/flyer/__fixtures__/market-basket.json', 'utf8'))
 
@@ -36,7 +37,9 @@ async function seed(request: APIRequestContext, title: string, ingredients: stri
   return (await response.json()).id as string
 }
 
-test('plans a week from the flyer and makes a list', async ({ page, request }) => {
+test.beforeEach(({ request }) => emptyList(request))
+
+test('plans a week from the flyer and fills the list', async ({ page, request }) => {
   const id = Date.now()
   await seed(request, `Pork supper ${id}`, ['pork tenderloin', `kale ${id}`])
   await seed(request, `Plain supper ${id}`, [`turnip ${id}`])
@@ -83,10 +86,11 @@ test('plans a week from the flyer and makes a list', async ({ page, request }) =
 
   await page.goto(`/plan/shop?week=${week}`)
   await expect(status).toHaveText('2 of 6 picked')
-  await page.getByRole('button', { name: 'Make shopping list' }).last().click()
-  await expect(page).toHaveURL(/\/lists\//)
-  await expect(page.getByText(`turnip ${id}`)).toBeVisible()
-  await expect(page.getByText('pork tenderloin')).toBeVisible()
+  await page.getByRole('button', { name: 'Add to shopping list' }).last().click()
+  await expect(page).toHaveURL(/\/list$/)
+  const items = page.getByRole('list', { name: 'Items' })
+  await expect(items.getByText(`turnip ${id}`)).toBeVisible()
+  await expect(items.getByText('pork tenderloin', { exact: true })).toBeVisible()
 })
 
 test('works on a phone, with the tally always in view', async ({ page, request }) => {
@@ -107,7 +111,7 @@ test('works on a phone, with the tally always in view', async ({ page, request }
   await expect(week.getByRole('status')).toHaveText('0 of 8 picked')
 })
 
-test('updates a half-shopped list without losing what was checked', async ({ page, request }) => {
+test('adds to a half-shopped list without touching what was bought', async ({ page, request }) => {
   const id = Date.now()
   const staple = `house seasoning ${id}`
   await seed(request, `First ${id}`, ['pork tenderloin', `kale ${id}`, `rice ${id}`, staple])
@@ -130,11 +134,11 @@ test('updates a half-shopped list without losing what was checked', async ({ pag
   await expect(status).toHaveText('1 of 8 picked')
   await pick(`Second ${id}`)
   await expect(status).toHaveText('2 of 8 picked')
-  await page.getByRole('button', { name: 'Make shopping list' }).last().click()
-  await expect(page).toHaveURL(/\/lists\//)
-  const listUrl = page.url()
+  await page.getByRole('button', { name: 'Add to shopping list' }).last().click()
+  await expect(page).toHaveURL(/\/list$/)
 
-  const line = (name: string) => page.getByRole('listitem').filter({ hasText: name })
+  const line = (name: string) =>
+    page.getByRole('list', { name: 'Items' }).getByRole('listitem').filter({ hasText: name })
   const box = (name: string) => line(name).getByRole('checkbox')
   // Two recipes' pork on one line, with its price. The staple is left off.
   await expect(line('pork tenderloin')).toHaveCount(1)
@@ -158,22 +162,24 @@ test('updates a half-shopped list without losing what was checked', async ({ pag
     await saved
   }
 
-  await page.getByRole('link', { name: 'Change recipes' }).click()
+  await page.goto(`/plan/shop?week=${week}`)
   await pick(`Third ${id}`)
   await expect(status).toHaveText('3 of 8 picked')
-  await page.goto(listUrl)
-  await page.getByRole('button', { name: 'Update list' }).click()
+  await page.getByRole('button', { name: 'Add 1 more to list' }).last().click()
+  await expect(page).toHaveURL(/\/list$/)
 
   await expect(line(`corn ${id}`)).toBeVisible()
   await expect(box('pork tenderloin')).toBeChecked()
   await expect(box(`Foil ${id}`)).toBeChecked()
   await expect(box(`rice ${id}`)).not.toBeChecked()
-  // More kale than was bought, so it is back on the list, and says why.
-  await expect(box(`kale ${id}`)).not.toBeChecked()
-  await expect(line(`kale ${id}`)).toContainText('3 pound')
-  await expect(line(`kale ${id}`)).toContainText('More needed: you had 1 pound')
+  // The kale that was bought stays bought, and what is still needed is new.
+  await expect(line(`kale ${id}`)).toHaveCount(2)
+  await expect(line(`kale ${id}`).first()).toContainText('1 pound')
+  await expect(box(`kale ${id}`).first()).toBeChecked()
+  await expect(line(`kale ${id}`).last()).toContainText('2 pound')
+  await expect(box(`kale ${id}`).last()).not.toBeChecked()
 
-  await page.getByRole('button', { name: 'Hide 2 checked' }).click()
-  await expect(line('pork tenderloin')).toHaveCount(0)
-  await expect(line(`corn ${id}`)).toBeVisible()
+  // The week has nothing left to add.
+  await page.goto(`/plan/shop?week=${week}`)
+  await expect(page.getByRole('link', { name: 'Open shopping list' }).last()).toBeVisible()
 })

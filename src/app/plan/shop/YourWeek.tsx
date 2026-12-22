@@ -16,13 +16,10 @@ import RemoveButton from '../RemoveButton'
 export default function YourWeek({
   week,
   target,
-  listId,
   picks,
 }: {
   week: string
   target: number
-  /** The list this week already has. */
-  listId: string | null
   picks: WeekRecipe[]
 }) {
   const router = useRouter()
@@ -33,23 +30,38 @@ export default function YourWeek({
   // Typed entries with no recipe behind them are shown, since they are part of
   // the week, but there is nothing to count or shop for.
   const recipes = picks.filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
-  // An emptied week can still update the list it has, to take its lines off.
-  const nothingToDo = listId === null && picks.every((pick) => pick.recipeId === null)
-  const action = listId === null ? 'Make shopping list' : 'Update shopping list'
+  const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed).length
+  const someListed = picks.some((pick) => pick.listed)
 
-  async function makeList() {
+  async function addToList() {
     setBusy(true)
     setFailed(false)
     try {
       const response = await fetch(`/api/plan/weeks/${week}/list`, { method: 'POST' })
       if (!response.ok) throw new Error()
-      const { id } = (await response.json()) as { id: string }
-      router.push(`/lists/${id}`)
+      router.push('/list')
     } catch {
       setFailed(true)
       setBusy(false)
     }
   }
+
+  // Once everything is on it, the next step is to go and look at it.
+  const listAction = (className: string) =>
+    fresh === 0 && someListed ? (
+      <Link href="/list" className={className}>
+        Open shopping list
+      </Link>
+    ) : (
+      <button
+        type="button"
+        className={className}
+        disabled={busy || fresh === 0}
+        onClick={() => void addToList()}
+      >
+        {someListed ? `Add ${fresh} more to list` : 'Add to shopping list'}
+      </button>
+    )
 
   return (
     <aside
@@ -76,14 +88,7 @@ export default function YourWeek({
         >
           <ChevronUp className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
-        <button
-          type="button"
-          className={cn(button({ size: 'sm' }), 'lg:hidden')}
-          disabled={busy || nothingToDo}
-          onClick={() => void makeList()}
-        >
-          {action}
-        </button>
+        {listAction(cn(button({ size: 'sm' }), 'lg:hidden'))}
       </div>
 
       <div className={cn('border-t border-(--color-border)', !open && 'max-lg:hidden')}>
@@ -102,6 +107,9 @@ export default function YourWeek({
                       Not in your recipes, so not on the list
                     </p>
                   )}
+                  {pick.listed && (
+                    <p className="text-[12px] text-(--color-ink-2)">On the shopping list</p>
+                  )}
                 </div>
                 <RemoveButton endpoint={`/api/plan/items/${pick.itemId}`} name={pick.name} />
               </li>
@@ -109,27 +117,12 @@ export default function YourWeek({
           </ul>
         )}
         <div className="border-t border-(--color-border) p-5 max-lg:hidden">
-          <button
-            type="button"
-            className={cn(button(), 'w-full')}
-            disabled={busy || nothingToDo}
-            onClick={() => void makeList()}
-          >
-            {action}
-          </button>
-          {listId !== null && (
-            <Link
-              className="mt-3 block text-center text-[13px] underline underline-offset-2"
-              href={`/lists/${listId}`}
-            >
-              Open the list as it is
-            </Link>
-          )}
+          {listAction(cn(button(), 'w-full'))}
         </div>
       </div>
       {failed && (
         <p className="px-5 pb-4 text-[13px] text-(--color-alert)" role="alert">
-          Could not make the list.
+          Could not add these to the list.
         </p>
       )}
     </aside>

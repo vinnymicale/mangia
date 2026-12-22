@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { db } from '@/lib/db/client'
 import { listRecipes, type RecipeSort } from '@/lib/db/recipes'
+import { recipesOnList } from '@/lib/db/shoppingList'
 import { BrowseControls } from '@/components/BrowseControls'
 import { RecipeCard } from '@/components/RecipeCard'
 import { button, card, PageTitle } from '@/components/ui'
@@ -22,13 +23,14 @@ export default async function HomePage({
   const { sort, tag, maxMinutes } = await searchParams
   const parsedMax = Number.parseInt(maxMinutes ?? '', 10)
 
-  const [recipes, tagRows] = await Promise.all([
+  const [recipes, tagRows, onList] = await Promise.all([
     listRecipes({
       sort: toSort(sort),
       tag: tag && tag !== '' ? tag : undefined,
       maxMinutes: Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined,
     }),
     db.tag.findMany({ orderBy: { name: 'asc' } }),
+    recipesOnList(),
   ])
 
   if (recipes.length === 0 && !tag && !maxMinutes) {
@@ -57,7 +59,7 @@ export default async function HomePage({
         <ul className="card-grid">
           {recipes.map((recipe) => (
             <li key={recipe.id}>
-              <RecipeCard {...recipe} addToList />
+              <RecipeCard {...recipe} onList={onList.has(recipe.id)} />
             </li>
           ))}
         </ul>

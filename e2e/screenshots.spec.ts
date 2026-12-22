@@ -199,11 +199,10 @@ test('captures the README screenshots', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Garlic Ginger Chicken Stir Fry' })).toBeVisible()
   await page.screenshot({ path: `${OUT}/search.png`, caret: 'initial' })
 
-  // A shopping list merged from three recipes.
-  const listRes = await request.post('/api/lists', {
-    data: { recipeIds: [ids[0], ids[3], ids[5]], name: 'This week' },
-  })
-  const { id: listId } = await listRes.json()
-  await page.goto(`/lists/${listId}`)
+  // The shopping list, with three recipes merged onto it.
+  for (const recipeId of [ids[0], ids[3], ids[5]]) {
+    await request.post('/api/list/recipes', { data: { recipeId } })
+  }
+  await page.goto('/list')
   await page.screenshot({ path: `${OUT}/shopping-list.png`, caret: 'initial' })
 })

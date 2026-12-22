@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 
 // The empty state used to be an e2e assertion, but the shared e2e database is
 // seeded by other specs, so "no recipes exist" is only testable in isolation.
+vi.mock('@/lib/db/shoppingList', () => ({ recipesOnList: async () => new Set() }))
 vi.mock('@/lib/db/client', () => ({
   db: { tag: { findMany: vi.fn().mockResolvedValue([]) } },
 }))

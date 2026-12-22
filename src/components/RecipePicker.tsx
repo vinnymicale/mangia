@@ -1,8 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { X } from 'lucide-react'
+import Link from 'next/link'
+import { AddToList } from '@/components/AddToList'
 import { RecipeFilters, type RecipeFilterValue } from '@/components/BrowseControls'
 import { button, card, field } from '@/components/ui'
 import { cn, formatMinutes } from '@/lib/utils'
@@ -43,11 +43,8 @@ function findRecipes(recipes: PickableRecipe[], query: string, filters: RecipeFi
   return order ? found.sort(order) : found
 }
 
-export function RecipePicker({ recipes }: { recipes: PickableRecipe[] }) {
-  const router = useRouter()
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [excludeStaples, setExcludeStaples] = useState(true)
-  const [busy, setBusy] = useState(false)
+/** Finds recipes to put on the shopping list, without showing the whole library. */
+export function RecipePicker({ recipes, onList }: { recipes: PickableRecipe[]; onList: string[] }) {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<RecipeFilterValue>({ tag: '', sort: 'recent', maxMinutes: '' })
   const [shown, setShown] = useState(PAGE)
@@ -57,37 +54,14 @@ export function RecipePicker({ recipes }: { recipes: PickableRecipe[] }) {
     [recipes],
   )
   const found = findRecipes(recipes, query, filters)
-  const chosen = recipes.filter((recipe) => selected.has(recipe.id))
-
-  function toggle(id: string) {
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  async function generate() {
-    setBusy(true)
-    try {
-      const response = await fetch('/api/lists', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ recipeIds: [...selected], excludeStaples }),
-      })
-      const body = await response.json()
-      router.push(`/lists/${body.id}`)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
-    <section>
-      <h2 className="text-2xl font-bold">Build a list</h2>
+    <section aria-labelledby="add-recipes">
+      <h2 id="add-recipes" className="text-2xl font-bold">
+        Add a recipe
+      </h2>
       <p className="mt-1.5 text-sm text-(--color-ink-2)">
-        Choose the recipes you are cooking and mangia merges their ingredients.
+        Its ingredients go on the list, without your staples.
       </p>
 
       <div className="mt-5 space-y-3">
@@ -113,52 +87,21 @@ export function RecipePicker({ recipes }: { recipes: PickableRecipe[] }) {
         />
       </div>
 
-      {/* Kept in view whatever is being searched for, so a choice never
-          disappears because the search moved on. */}
-      {chosen.length > 0 && (
-        <ul aria-label="Chosen recipes" className="mt-5 flex flex-wrap gap-2">
-          {chosen.map((recipe) => (
-            <li key={recipe.id}>
-              <button
-                type="button"
-                aria-label={`Remove ${recipe.title}`}
-                onClick={() => toggle(recipe.id)}
-                className="flex cursor-pointer items-center gap-1.5 rounded-[7px] bg-(--color-accent-soft) px-2.5 py-1.5 text-left text-[13px] font-medium text-(--color-accent)"
-              >
-                {recipe.title}
-                <X className="size-3.5 shrink-0" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
       {found.length === 0 ? (
         <p className="mt-5 text-sm text-(--color-ink-2)">No recipe matches that.</p>
       ) : (
         <ul aria-label="Recipes" className={cn(card, 'mt-5 divide-y divide-(--color-border) overflow-hidden')}>
           {found.slice(0, shown).map((recipe) => (
-            <li key={recipe.id}>
-              <label
-                className={cn(
-                  'flex cursor-pointer items-center gap-3 px-5 py-3 transition-colors',
-                  selected.has(recipe.id) && 'bg-(--color-accent-soft)/50',
-                )}
-              >
-                <input
-                  type="checkbox"
-                  className="size-4 shrink-0"
-                  aria-label={recipe.title}
-                  checked={selected.has(recipe.id)}
-                  onChange={() => toggle(recipe.id)}
-                />
-                <span className="min-w-0 flex-1">{recipe.title}</span>
+            <li key={recipe.id} className="flex items-center gap-3 py-2 pr-2.5 pl-5">
+              <div className="min-w-0 flex-1">
+                <Link href={`/recipes/${recipe.id}`} className="text-sm font-medium hover:text-(--color-accent)">
+                  {recipe.title}
+                </Link>
                 {recipe.minutes > 0 && (
-                  <span className="tnum shrink-0 text-xs text-(--color-ink-2)">
-                    {formatMinutes(recipe.minutes)}
-                  </span>
+                  <p className="tnum text-xs text-(--color-ink-2)">{formatMinutes(recipe.minutes)}</p>
                 )}
-              </label>
+              </div>
+              <AddToList recipe={recipe} onList={onList.includes(recipe.id)} compact />
             </li>
           ))}
         </ul>
@@ -172,25 +115,6 @@ export function RecipePicker({ recipes }: { recipes: PickableRecipe[] }) {
           Show more ({found.length - shown} left)
         </button>
       )}
-
-      <label className="mt-5 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="size-4"
-          checked={excludeStaples}
-          onChange={(event) => setExcludeStaples(event.target.checked)}
-        />
-        Skip staples I always have
-      </label>
-
-      <button
-        type="button"
-        disabled={busy || selected.size === 0}
-        onClick={() => void generate()}
-        className={cn(button({ size: 'lg' }), 'mt-5')}
-      >
-        {busy ? 'Building…' : `Make a list from ${selected.size} recipe${selected.size === 1 ? '' : 's'}`}
-      </button>
     </section>
   )
 }

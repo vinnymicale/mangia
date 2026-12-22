@@ -19,7 +19,7 @@ export const CATEGORIES = {
 
 /**
  * Staples, grouped as the mockup's Staples screen groups them. These are
- * excluded from shopping lists and count toward pantry coverage, so the set
+ * left off the shopping list and count toward pantry coverage, so the set
  * has to be things a kitchen genuinely always has.
  */
 export const STAPLES = [

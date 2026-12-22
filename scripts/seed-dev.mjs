@@ -18,7 +18,7 @@ const path = url.replace(/^file:/, '')
 // way to put them back. Opting in explicitly is cheaper than that mistake.
 if (!/dev\.db$|seed\.db$/.test(path) && process.env.SEED_FORCE !== '1') {
   console.error(
-    `Refusing to seed ${path}: this deletes all recipes, lists, and staples.\n` +
+    `Refusing to seed ${path}: this deletes all recipes, the shopping list, and staples.\n` +
       'Set SEED_FORCE=1 if that is genuinely what you want.',
   )
   process.exit(1)
@@ -151,12 +151,12 @@ const seed = db.transaction(() => {
     })
   })
 
-  // One list, from the two recipes the mockup's Lists screen draws from, so
+  // The list, from the two recipes the mockup's list screen draws from, so
   // the merge and multi-source attribution paths have something to render.
-  const listId = id()
+  const listId = 'list'
   db.prepare(
     'INSERT INTO ShoppingList (id, name, createdAt) VALUES (?, ?, ?)',
-  ).run(listId, "This week's shop", now())
+  ).run(listId, 'Shopping list', now())
 
   const sourceTitles = ['Spaghetti alle Vongole', 'Cacio e Pepe']
   const sourceIds = sourceTitles.map((title) => recipeIds.get(title))
@@ -196,8 +196,8 @@ const seed = db.transaction(() => {
     const itemId = id()
     db.prepare(
       `INSERT INTO ShoppingListItem
-         (id, listId, ingredientId, quantity, unit, checked, sortOrder)
-       VALUES (?, ?, ?, ?, ?, 0, ?)`,
+         (id, listId, ingredientId, quantity, unit, note, checked, sortOrder)
+       VALUES (?, ?, ?, ?, ?, '', 0, ?)`,
     ).run(itemId, listId, item.ingredientId, item.quantity, item.unit, index)
 
     for (const recipeId of item.recipeIds) {
@@ -215,5 +215,5 @@ const itemCount = seed()
 db.close()
 console.log(
   `Seeded ${path}: ${RECIPES.length} recipes, ${STAPLES.length} staples, ` +
-    `1 shopping list (${itemCount} items).`,
+    `${itemCount} items on the shopping list.`,
 )

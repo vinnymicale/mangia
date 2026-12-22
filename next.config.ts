@@ -16,6 +16,13 @@ const nextConfig: NextConfig = {
     'better-sqlite3',
     'tesseract.js',
   ],
+  // There used to be several lists, each with its own address.
+  async redirects() {
+    return [
+      { source: '/lists', destination: '/list', permanent: false },
+      { source: '/lists/:id', destination: '/list', permanent: false },
+    ]
+  },
   // Playwright drives the dev server over 127.0.0.1; without this Next blocks
   // its own HMR resources as cross-origin and floods the e2e output.
   allowedDevOrigins: ['127.0.0.1'],

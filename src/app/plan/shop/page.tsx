@@ -3,7 +3,6 @@ import { BackLink, PageTitle, card } from '@/components/ui'
 import LoadFlyer from '@/app/flyer/LoadFlyer'
 import { flyerUrl, resolveConfig } from '@/lib/config'
 import { getWeekTarget, listWeekRecipes } from '@/lib/db/plan'
-import { getWeekListId } from '@/lib/db/shoppingList'
 import { getShopSuggestions, type ShopRecipe, type ShopSuggestions } from '@/lib/db/suggest'
 import { formatFlyerDates } from '@/lib/flyer/flyer-shared'
 import { isoDay, parseIsoDay, startOfWeek, weekLabel } from '@/lib/plan/dates'
@@ -47,11 +46,10 @@ export default async function ShopPage({
   const weekStart = startOfWeek(parseIsoDay((await searchParams).week ?? '') ?? now)
   const week = isoDay(weekStart)
 
-  const [config, ownTarget, picks, listId, shop] = await Promise.all([
+  const [config, ownTarget, picks, shop] = await Promise.all([
     resolveConfig(),
     getWeekTarget(weekStart),
     listWeekRecipes(weekStart),
-    getWeekListId(weekStart),
     getShopSuggestions(weekStart, now),
   ])
   const pickedIds = new Set(picks.map((pick) => pick.recipeId))
@@ -173,7 +171,7 @@ export default async function ShopPage({
           </section>
         </div>
 
-        <YourWeek week={week} listId={listId} target={ownTarget ?? config.plan.recipesPerWeek} picks={picks} />
+        <YourWeek week={week} target={ownTarget ?? config.plan.recipesPerWeek} picks={picks} />
       </div>
     </div>
   )
