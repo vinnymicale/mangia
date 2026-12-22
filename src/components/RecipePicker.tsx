@@ -47,12 +47,12 @@ export function RecipePicker({ recipes }: { recipes: PickableRecipe[] }) {
         Choose the recipes you are cooking and mangia merges their ingredients.
       </p>
 
-      <ul className={cn(card, 'mt-5 divide-y divide-(--color-border) overflow-hidden')}>
+      <ul className={cn(card, 'split-rows mt-5 overflow-hidden min-[112rem]:grid-cols-2')}>
         {recipes.map((recipe) => (
           <li key={recipe.id}>
             <label
               className={cn(
-                'flex cursor-pointer items-center gap-3 px-5 py-3 transition-colors',
+                'flex h-full cursor-pointer items-center gap-3 px-5 py-3 transition-colors',
                 selected.has(recipe.id) && 'bg-(--color-accent-soft)/50',
               )}
             >

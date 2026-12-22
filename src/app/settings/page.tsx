@@ -26,7 +26,7 @@ export default async function SettingsPage() {
         Settings
       </PageTitle>
 
-      <div className="mt-8 space-y-8">
+      <div className="card-columns mt-8">
         <HouseholdSettingsPanel initial={members} />
         <AiSettingsPanel initial={config.llm} />
         <NutritionSettingsPanel initial={config.usda} />

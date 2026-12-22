@@ -161,7 +161,7 @@ export function TagsEditor({ initial }: { initial: TagRow[] }) {
               </>
             ) : (
               <>
-                <span className="flex-1 text-sm">{row.name}</span>
+                <span className="min-w-0 flex-1 text-sm break-words">{row.name}</span>
                 {/* A select rather than free text: the taxonomy is closed on
                     purpose, and a tag that can be filed under anything is back
                     to being the unsorted pile this exists to break up. */}

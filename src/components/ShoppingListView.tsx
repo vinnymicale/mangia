@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { button, field } from '@/components/ui'
+import { button, card, field } from '@/components/ui'
 import { cn, formatQuantity } from '@/lib/utils'
 
 export interface ShoppingItemView {
@@ -165,16 +165,16 @@ export function ShoppingListView({
           Nothing left on this list. Add an item below to keep going.
         </p>
       ) : (
+        /* One card per aisle, so a wide screen shows several side by side
+           instead of stretching each row into a checkbox and a lot of nothing. */
         <div
           style={{ '--quantity-width': `${quantityWidth}ch` } as React.CSSProperties}
-          className="overflow-hidden rounded-[12px] border border-(--color-border) bg-(--color-surface) shadow-(--shadow-card)">
-          {byCategory(rows).map(([category, group], groupIndex) => (
+          className="card-columns"
+        >
+          {byCategory(rows).map(([category, group]) => (
             <section
               key={category}
-              className={cn(
-                'py-1.5',
-                groupIndex > 0 && 'border-t border-(--color-border)',
-              )}
+              className={cn(card, 'overflow-hidden py-1.5')}
             >
               <h2 className="eyebrow px-6 pt-3 pb-1.5">{category}</h2>
               <ul>
@@ -183,7 +183,7 @@ export function ShoppingListView({
                   return (
                     <li key={row.id}>
                       {/* A full-width row: in a shop this is tapped one-handed. */}
-                      <label className="flex cursor-pointer items-center gap-3.5 px-6 py-2.5 transition-colors hover:bg-(--color-accent-soft)">
+                      <label className="flex cursor-pointer items-center gap-x-3.5 gap-y-0.5 px-6 max-sm:flex-wrap py-2.5 transition-colors hover:bg-(--color-accent-soft)">
                         <input
                           type="checkbox"
                           className="size-[17px] shrink-0 cursor-pointer"
@@ -207,9 +207,10 @@ export function ShoppingListView({
                           {row.name}
                         </span>
                         {/* Why this is on the list -- secondary to the item, so
-                            it sits out on the right rather than inline. */}
+                            it sits out on the right rather than inline, or on
+                            its own line on a phone. */}
                         {source !== '' && (
-                          <span className="ml-auto max-w-[40%] shrink text-right text-[11px] text-(--color-ink-2)">
+                          <span className="ml-auto max-w-[40%] shrink text-right max-sm:w-full max-sm:max-w-none text-[11px] text-(--color-ink-2)">
                             {source}
                           </span>
                         )}

@@ -54,14 +54,14 @@ export default async function LeftoversPage({
 
       {matches.length > 0 && (
         <section aria-label="Recipes using this" className="mt-8">
-          <ul className="grid gap-3">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-3">
             {matches.map((match) => (
               <li key={match.recipeId}>
                 <Link
                   href={`/recipes/${match.recipeId}`}
                   className={cn(
                     card,
-                    'block p-4 transition-colors hover:border-(--color-border-hi)',
+                    'block h-full p-4 transition-colors hover:border-(--color-border-hi)',
                   )}
                 >
                   <span className="font-serif text-lg font-bold">{match.title}</span>

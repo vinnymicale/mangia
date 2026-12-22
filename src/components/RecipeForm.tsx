@@ -159,7 +159,12 @@ export function RecipeForm({
     >
       {above}
 
-      <label className="block max-w-2xl">
+      {/* What goes in on the left, what to do with it on the right; one column
+          below xl, in the same order. */}
+      <div className="space-y-7 xl:grid xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:items-start xl:gap-10 xl:space-y-0">
+      <div className="space-y-7">
+
+      <label className="block max-w-2xl xl:max-w-none">
         <span className={labelClass}>Title</span>
         <input
           required
@@ -171,7 +176,7 @@ export function RecipeForm({
 
       {/* The description is what the browse card shows under the title, so it
           needs to be editable here rather than only ever set by an import. */}
-      <label className="block max-w-2xl">
+      <label className="block max-w-2xl xl:max-w-none">
         <span className={labelClass}>Description</span>
         <textarea
           rows={3}
@@ -225,11 +230,14 @@ export function RecipeForm({
           />
         </div>
       </fieldset>
+      </div>
+
+      <div className="space-y-7">
 
       <label className="block">
         <span className={labelClass}>Instructions</span>
         <textarea
-          rows={10}
+          rows={14}
           className={cn(field, 'mt-1.5')}
           value={value.instructions}
           onChange={(event) => patch({ instructions: event.target.value })}
@@ -288,6 +296,8 @@ export function RecipeForm({
           </label>
         </div>
       </details>
+      </div>
+      </div>
 
       <UnknownIngredientPrompt unknown={unknown} choices={aliases} onChange={setAliases} />
 

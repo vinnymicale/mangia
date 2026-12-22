@@ -54,7 +54,7 @@ export default async function HomePage({
       {recipes.length === 0 ? (
         <p className="text-(--color-ink-2)">Nothing matches those filters.</p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="card-grid">
           {recipes.map((recipe) => (
             <li key={recipe.id}>
               <RecipeCard {...recipe} />

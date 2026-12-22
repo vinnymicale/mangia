@@ -59,7 +59,7 @@ export function PantrySearch() {
       )}
 
       {matches !== null && matches.length > 0 && (
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-8 card-grid">
           {matches.map((match) => (
             <li key={match.recipeId}>
               <RecipeCard

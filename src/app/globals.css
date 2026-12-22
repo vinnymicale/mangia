@@ -82,6 +82,43 @@
   }
 }
 
+/* The shell's column, shared by the nav and every page: the whole window, up
+ * to the point where rows get too long to follow across. */
+@utility shell {
+  @apply mx-auto w-full max-w-[140rem] px-5 sm:px-7 xl:px-10;
+}
+
+/* Recipe cards: as many as fit at a readable width. */
+@utility card-grid {
+  @apply grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4;
+}
+
+/* Masonry for panels of uneven height: one column until there is room for two,
+ * then three on a large monitor. Columns rather than a grid, so a short panel
+ * does not leave a hole beside a tall one and the DOM order is kept. */
+@utility card-columns {
+  column-gap: 1.25rem;
+  & > * {
+    break-inside: avoid;
+    margin-bottom: 1.25rem;
+  }
+  @media (width >= 80rem) {
+    column-count: 2;
+  }
+  @media (width >= 112rem) {
+    column-count: 3;
+  }
+}
+
+/* Hairlines between the cells of a multi-column list. Outlines, so a short
+ * last row leaves no stray rule. Needs overflow-hidden on the card around it. */
+@utility split-rows {
+  @apply grid grid-cols-1 gap-px;
+  & > * {
+    outline: 1px solid var(--color-border);
+  }
+}
+
 html {
   color-scheme: light dark;
 }
@@ -125,6 +162,9 @@ input[type='checkbox'] { accent-color: var(--color-accent); }
 
 /* The cooking view scales type up; this keeps it readable at arm's length. */
 .cooking-view { font-size: 1.25rem; line-height: 1.7; }
+@media (width >= 112rem) {
+  .cooking-view { font-size: 1.5rem; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

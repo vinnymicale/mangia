@@ -25,7 +25,7 @@ export function BrowseControls({ tags }: { tags: string[] }) {
   }
 
   return (
-    <div className="mb-7 space-y-3">
+    <div className="mb-7 space-y-3 xl:flex xl:items-start xl:justify-between xl:gap-8 xl:space-y-0">
       {/* Tags are the filter people reach for most, so they get the whole row
           as one-tap chips rather than being buried in a dropdown. */}
       <div className="flex flex-wrap gap-[7px]">
@@ -53,8 +53,9 @@ export function BrowseControls({ tags }: { tags: string[] }) {
       </div>
 
       {/* Sort and time cap have no chip equivalent -- they are ranges and
-          orderings, not membership -- so they stay as a quieter second row. */}
-      <div className="flex flex-wrap items-center gap-2.5">
+          orderings, not membership -- so they stay as a quieter second row,
+          or at the far end of the first where there is room. */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5">
         <Select
           label="Sort by"
           options={SORTS}

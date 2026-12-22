@@ -71,7 +71,7 @@ export function CookHistory({
   }
 
   return (
-    <section aria-label="Cooking history" className="mt-9">
+    <section aria-label="Cooking history">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="eyebrow">Cooking history</h2>
         <button

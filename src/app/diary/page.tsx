@@ -32,14 +32,14 @@ export default async function DiaryPage() {
           fills this in.
         </p>
       ) : (
-        <div className="gap-9 lg:grid lg:grid-cols-[1fr_18rem] lg:items-start">
+        <div className="gap-9 lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(18rem,24vw,30rem)] lg:items-start">
           <section aria-label="Recent cooks">
             <h2 className="eyebrow">Recent</h2>
-            <ul className="mt-3 border-t border-(--color-border)">
+            <ul className="mt-3 border-t border-(--color-border) xl:columns-2 xl:gap-x-9">
               {recent.map((entry) => (
                 <li
                   key={entry.id}
-                  className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 border-b border-(--color-border) py-3"
+                  className="flex break-inside-avoid flex-wrap items-baseline gap-x-3.5 gap-y-1 border-b border-(--color-border) py-3"
                 >
                   <span className="tnum w-32 shrink-0 text-sm font-semibold text-(--color-ink-2)">
                     {formatCookDate(entry.cookedAt)}

@@ -261,14 +261,14 @@ export default function PlanBoard({
         when they are needed. Below lg there is no room for two columns, so it
         stacks — week first, list under it.
       */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_316px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(316px,22vw,460px)] xl:gap-8">
         <div className="min-w-0 space-y-4">
           {/*
-            One row per day, not one column: a day column at this page's 1120px is
-            ~135px wide, which breaks "Creamy Mushroom + Greens Fusilli" over five
+            One row per day, not one column: seven day columns are ~135px each on
+            a laptop, which breaks "Creamy Mushroom + Greens Fusilli" over five
             lines. As rows, the date sits in a narrow left gutter and the three
-            meals share the remaining width — ~230px each — and the week still
-            reads top-to-bottom at a glance. Below sm there is no room for four
+            meals share the remaining width, however wide the window is, and the
+            week still reads top-to-bottom. Below sm there is no room for four
             columns, so a day stacks: heading, then its three meals.
           */}
           <div className="flex flex-col">
@@ -452,7 +452,7 @@ export default function PlanBoard({
           enough to scroll past it; on the stacked layout sticky would pin the
           list over the week it belongs under.
         */}
-        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
+        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--nav-h)+1.5rem)]">
           <div>
             <h3 className="mb-2 text-[13px] font-semibold text-(--color-ink)">Add</h3>
             <RecipeSearch

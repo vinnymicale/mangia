@@ -15,20 +15,22 @@ export default async function StaplesPage() {
   const [staples, tags] = await Promise.all([listStaples(), listTagsWithCounts()])
 
   return (
-    <>
-      <PageTitle lede="Things you always have. New shopping lists leave them off by default.">
-        Staples
-      </PageTitle>
-      <StaplesEditor initial={staples.map(({ id, name }) => ({ id, name }))} />
+    <div className="grid grid-cols-1 items-start gap-14 xl:grid-cols-2 xl:gap-10">
+      <section>
+        <PageTitle lede="Things you always have. New shopping lists leave them off by default.">
+          Staples
+        </PageTitle>
+        <StaplesEditor initial={staples.map(({ id, name }) => ({ id, name }))} />
+      </section>
 
       {/* Tags accumulate typos and near-duplicates because they are created
           implicitly by saving a recipe. This is the only place to tidy them. */}
-      <section className="mt-14">
+      <section>
         <PageTitle lede="Rename a tag to fix a typo, or rename it onto an existing tag to merge the two.">
           Tags
         </PageTitle>
         <TagsEditor initial={tags} />
       </section>
-    </>
+    </div>
   )
 }

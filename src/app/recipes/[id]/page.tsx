@@ -29,7 +29,7 @@ export const dynamic = 'force-dynamic'
  */
 function Stat({ term, children }: { term: string; children: React.ReactNode }) {
   return (
-    <div className="border-t border-(--color-border) px-4 py-3 first:border-t-0">
+    <div className="border-t border-(--color-border) px-4 py-3 first:border-t-0 xl:border-t-0 xl:border-l xl:px-6 xl:first:border-l-0">
       <dt className="eyebrow">{term}</dt>
       <dd className="tnum mt-1 font-serif text-3xl font-extrabold">{children}</dd>
     </div>
@@ -69,7 +69,7 @@ export default async function RecipePage({
       <header className="border-b border-(--color-border) pb-8 sm:pb-9">
         {/* Title and stats share the width: the panel gives the numbers a home
             on the right rather than leaving that half of the header empty. */}
-        <div className="gap-11 lg:grid lg:grid-cols-[1fr_11.25rem] lg:items-start">
+        <div className="gap-11 lg:grid lg:grid-cols-[minmax(0,1fr)_11.25rem] xl:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
           <div>
             {/* Above the title, as in the mockup: the tags set the expectation
                 for what kind of dish this is before the name is read. */}
@@ -140,7 +140,7 @@ export default async function RecipePage({
             </div>
           </div>
 
-          <dl className={cn(card, 'mt-8 overflow-hidden lg:mt-0')}>
+          <dl className={cn(card, 'mt-8 overflow-hidden lg:mt-0 xl:flex')}>
             <Stat term="Prep">{formatMinutes(recipe.prepMinutes)}</Stat>
             <Stat term="Cook">{formatMinutes(recipe.cookMinutes)}</Stat>
             <Stat term="Serves">{recipe.servings ?? '—'}</Stat>
@@ -155,10 +155,14 @@ export default async function RecipePage({
       </header>
 
       {/* The whole list comes before the method, so everything can be
-          gathered before the first step is read. It runs in two columns on
-          wider screens, reading down then across in the recipe's own order,
-          so a long list still fits on the screen at once. */}
-      <section aria-labelledby="ingredients-heading" className="mt-10">
+          gathered before the first step is read. On a tablet it runs in two
+          columns, reading down then across in the recipe's own order; from xl
+          it moves beside the method and stays in view while the steps scroll. */}
+      <div className="xl:grid xl:grid-cols-[clamp(20rem,26vw,34rem)_minmax(0,1fr)] xl:items-start xl:gap-14">
+      <section
+        aria-labelledby="ingredients-heading"
+        className="mt-10 xl:sticky xl:top-(--nav-h) xl:mt-4 xl:max-h-[calc(100dvh-var(--nav-h))] xl:overflow-y-auto xl:py-6"
+      >
         <h2 id="ingredients-heading" className="eyebrow">
           Ingredients
         </h2>
@@ -166,7 +170,7 @@ export default async function RecipePage({
             measures let a cook check off the mise en place down one edge. */}
         <ul
           style={{ '--quantity-width': `${quantityWidth}ch` } as React.CSSProperties}
-          className="mt-3 border-t border-(--color-border) sm:columns-2 sm:gap-x-12"
+          className="mt-3 border-t border-(--color-border) sm:columns-2 sm:gap-x-12 xl:columns-1"
         >
           {recipe.ingredients.map((row, index) => (
             <li
@@ -189,11 +193,14 @@ export default async function RecipePage({
         </ul>
       </section>
 
-      <section className="mt-12">
+      {/* Notes and history follow the method, or sit beside it once a third
+          column fits. */}
+      <div className="mt-12 xl:mt-10 min-[100rem]:grid min-[100rem]:grid-cols-[minmax(0,50rem)_minmax(20rem,1fr)] min-[100rem]:items-start min-[100rem]:gap-14">
+      <section>
         <h2 className="eyebrow">Instructions</h2>
         {/* Numbered because the steps genuinely are a sequence -- and a
             cook glancing back mid-recipe needs to find their place again. */}
-        <ol className="mt-5 max-w-prose space-y-7">
+        <ol className="mt-5 max-w-[46rem] space-y-7">
           {toSteps(recipe.instructions).map((step, index) => (
             <li key={index} className="grid grid-cols-[2.375rem_1fr] gap-4.5">
               <span
@@ -206,13 +213,16 @@ export default async function RecipePage({
             </li>
           ))}
         </ol>
+      </section>
+
+      <div className="mt-12 min-[100rem]:mt-0">
 
         {/* The cook's own record, kept below the method: it is read after
             the recipe is already familiar, and it is what carries over from
             the last time this was made. Blank lines start new paragraphs so
             notes accumulated across several cooks stay legible. */}
         {recipe.notes && (
-          <div className="mt-12 border-t border-(--color-border) pt-8">
+          <div className="mb-9 border-t border-(--color-border) pt-8 min-[100rem]:border-t-0 min-[100rem]:pt-0">
             <h2 className="eyebrow">Notes</h2>
             <div className="mt-4 max-w-prose space-y-3.5">
               {toParagraphs(recipe.notes).map((note, index) => (
@@ -228,7 +238,7 @@ export default async function RecipePage({
             typed recipe above is the one being cooked from, and hidden in
             print for the same reason. */}
         {photo && (
-          <details className="mt-12 border-t border-(--color-border) pt-8 print:hidden">
+          <details className="mb-9 border-t border-(--color-border) pt-8 print:hidden min-[100rem]:border-t-0 min-[100rem]:pt-0">
             <summary className="eyebrow cursor-pointer">Original photo</summary>
             {/* eslint-disable-next-line @next/next/no-img-element -- served
                 from a route that streams bytes out of the database. */}
@@ -249,7 +259,9 @@ export default async function RecipePage({
             note: entry.note,
           }))}
         />
-      </section>
+      </div>
+      </div>
+      </div>
     </article>
   )
 }

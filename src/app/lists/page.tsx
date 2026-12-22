@@ -16,7 +16,7 @@ export default async function ListsPage() {
   ])
 
   return (
-    <div className="space-y-12">
+    <div className="grid grid-cols-1 items-start gap-12 xl:grid-cols-2 xl:gap-10">
       <section>
         <PageTitle>Shopping lists</PageTitle>
         {lists.length === 0 ? (

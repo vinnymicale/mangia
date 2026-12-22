@@ -14,8 +14,6 @@ export default async function ListPage({
   const list = await getShoppingList(id)
   if (list === null) notFound()
 
-  // A checklist reads better in a narrow column than stretched across the
-  // full shell width, where each row would be a checkbox and a lot of nothing.
   // The recipes this list was built from, named once at the top. Answering
   // "where did this come from?" here keeps it off every individual row.
   const sources = [
@@ -25,7 +23,7 @@ export default async function ListPage({
   ]
 
   return (
-    <div className="max-w-3xl">
+    <div>
       <BackLink href="/lists">Lists</BackLink>
       <PageTitle count={`${list.items.length} ${list.items.length === 1 ? 'item' : 'items'}`}>
         {list.name}

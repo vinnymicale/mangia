@@ -185,7 +185,10 @@ export function CookingView({
         </section>
       )}
 
-      <section>
+      {/* Side by side from xl, with the ingredients held in view: scrolling
+          back up for an amount is the last thing wanted with full hands. */}
+      <div className="space-y-12 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)] xl:items-start xl:gap-14 xl:space-y-0">
+      <section className="xl:sticky xl:top-(--nav-h) xl:max-h-[calc(100dvh-var(--nav-h))] xl:overflow-y-auto xl:py-4">
         <h2 className="mb-5 text-2xl font-bold">Ingredients</h2>
         <ul className="space-y-4">
           {ingredients.map((row) => {
@@ -214,7 +217,7 @@ export function CookingView({
         </ul>
       </section>
 
-      <section>
+      <section className="xl:py-4">
         <h2 className="mb-5 text-2xl font-bold">Steps</h2>
         <ol className="space-y-6">
           {steps.map((step, index) => {
@@ -244,7 +247,7 @@ export function CookingView({
                   >
                     {index + 1}
                   </span>
-                  <span className={cn('transition-colors', checked && 'text-(--color-ink-2)')}>
+                  <span className={cn('max-w-[70ch] transition-colors', checked && 'text-(--color-ink-2)')}>
                     {step}
                   </span>
                 </label>
@@ -253,6 +256,7 @@ export function CookingView({
           })}
         </ol>
       </section>
+      </div>
 
       <section className="space-y-2">
         <button

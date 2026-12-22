@@ -29,7 +29,7 @@ export default function RootLayout({
     <html lang="en" className={`${display.variable} ${ui.variable}`}>
       <body className="flex min-h-dvh flex-col">
         <Nav />
-        <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 pt-8 pb-16 sm:px-7 sm:pt-9 sm:pb-18">
+        <main className="shell flex-1 pt-8 pb-16 sm:pt-9 sm:pb-18">
           {children}
         </main>
       </body>

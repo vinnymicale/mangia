@@ -94,11 +94,11 @@ export function StaplesEditor({ initial }: { initial: StapleRow[] }) {
             : `Nothing matches \u201C${query.trim()}\u201D.`}
         </p>
       ) : (
-        <ul>
+        <ul className="border-t border-(--color-border) sm:columns-2 sm:gap-x-10 min-[112rem]:columns-3">
           {visible.map((row) => (
             <li
               key={row.id}
-              className="flex items-center gap-3 border-b border-(--color-border) py-2.5 last:border-b-0"
+              className="flex break-inside-avoid items-center gap-3 border-b border-(--color-border) py-2.5"
             >
               <span className="flex-1 text-sm">{row.name}</span>
               <button

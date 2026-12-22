@@ -126,6 +126,9 @@ export function IngredientNutritionTable({ initial }: { initial: IngredientNutri
                 <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell">Protein</th>
                 <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell">Carbs</th>
                 <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell">Fat</th>
+                <th className="hidden px-2 py-2 text-right font-semibold xl:table-cell">Fiber</th>
+                <th className="hidden px-2 py-2 text-right font-semibold xl:table-cell">Sugar</th>
+                <th className="hidden px-2 py-2 text-right font-semibold xl:table-cell">Sodium</th>
                 <th className="px-2 py-2 font-semibold">Source</th>
                 <th className="py-2 pl-2 text-right font-semibold">Recipes</th>
               </tr>
@@ -161,6 +164,15 @@ export function IngredientNutritionTable({ initial }: { initial: IngredientNutri
                       <td className="tnum hidden px-2 py-2 text-right sm:table-cell">
                         {formatNutrientValue('fat', n?.fat ?? null)}
                       </td>
+                      <td className="tnum hidden px-2 py-2 text-right xl:table-cell">
+                        {formatNutrientValue('fiber', n?.fiber ?? null)}
+                      </td>
+                      <td className="tnum hidden px-2 py-2 text-right xl:table-cell">
+                        {formatNutrientValue('sugar', n?.sugar ?? null)}
+                      </td>
+                      <td className="tnum hidden px-2 py-2 text-right xl:table-cell">
+                        {formatNutrientValue('sodium', n?.sodium ?? null)}
+                      </td>
                       <td className="px-2 py-2">
                         <SourceBadge source={n?.source ?? null} />
                       </td>
@@ -168,7 +180,7 @@ export function IngredientNutritionTable({ initial }: { initial: IngredientNutri
                     </tr>
                     {expanded && (
                       <tr className="border-b border-(--color-border)">
-                        <td colSpan={7} className="pt-1 pb-5 pl-6">
+                        <td colSpan={10} className="pt-1 pb-5 pl-6">
                           <IngredientEditor
                             id={row.id}
                             name={row.name}
