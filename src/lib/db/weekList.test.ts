@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import { createTestDatabase } from '@/test/setupDb'
 import type * as ListModule from './shoppingList'
 import type * as FlyerModule from './flyer'
@@ -152,6 +152,24 @@ describe('syncWeekList', () => {
     expect(kale.sources).toHaveLength(2)
     await lists.toggleItemChecked(kale.id, true)
     expect((await find(list, 'kale')).changeNote).toBeNull()
+  })
+
+  it('does not lose a line checked while the update is being worked out', async () => {
+    const a = await recipe('A', [['kale', 1, 'cup']])
+    const b = await recipe('B', [['corn', 1, null]])
+    await pick('A', a)
+    await pick('B', b)
+    const list = (await lists.syncWeekList(WEEK, NOW))!
+    await db.planItem.deleteMany({ where: { recipeId: b } })
+    // Both are checked after the list has been read and before it is written.
+    const transaction = db.$transaction.bind(db)
+    const spy = vi.spyOn(db, '$transaction').mockImplementationOnce((async (...args: Parameters<typeof transaction>) => {
+      await db.shoppingListItem.updateMany({ where: { listId: list }, data: { checked: true } })
+      return transaction(...args)
+    }) as typeof db.$transaction)
+    await lists.syncWeekList(WEEK, NOW)
+    spy.mockRestore()
+    expect((await read(list)).sort()).toEqual(['corn | 1 | x | ', 'kale | 1 | x | '])
   })
 
   it('still knows its own lines after their recipe is deleted', async () => {

@@ -64,7 +64,7 @@ export default async function ListPage({
       <ShoppingListView
         // The view keeps its own copy of the rows, so an update has to start it
         // afresh. Nothing else on this page asks the server for new ones.
-        key={list.items.map((i) => `${i.id}:${i.quantity}:${i.checked}:${i.saleNote}`).join()}
+        key={list.items.map((i) => `${i.id}:${i.quantity}:${i.unit}:${i.checked}:${i.saleNote}`).join()}
         listId={list.id}
         keepChecked={list.weekStart !== null}
         items={list.items.map((item) => ({

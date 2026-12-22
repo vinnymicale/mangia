@@ -271,6 +271,7 @@ export async function syncWeekList(week: Date, now: Date): Promise<string | null
     })),
     merged,
   )
+  const wasChecked = new Set(existing?.items.flatMap((item) => (item.checked ? item.id : [])))
   // With no usable flyer, sales already on the list stay as they were.
   const sales = flyer && flyer.status !== 'expired' ? (await listSales(flyer)).sales : null
   const saleOf = (ingredientId: string | null) => {
@@ -286,7 +287,10 @@ export async function syncWeekList(week: Date, now: Date): Promise<string | null
           data: { name: `Week of ${WEEK_OF.format(weekStart)}`, weekStart },
         })).id
 
-      await tx.shoppingListItem.deleteMany({ where: { id: { in: plan.remove } } })
+      // The plan was made from a read a moment ago, and someone may be in the
+      // shop. So a line checked since then is not removed, and a check is only
+      // written where the plan takes one away.
+      await tx.shoppingListItem.deleteMany({ where: { id: { in: plan.remove }, checked: false } })
       await tx.shoppingItemSource.deleteMany({
         where: {
           shoppingListItemId: { in: [...plan.orphaned, ...plan.update.map((line) => line.id)] },
@@ -295,7 +299,11 @@ export async function syncWeekList(week: Date, now: Date): Promise<string | null
       for (const { id, item, sortOrder, checked, changeNote } of plan.update) {
         await tx.shoppingListItem.update({
           where: { id },
-          data: { ...toItemData(item, sortOrder), checked, changeNote },
+          data: {
+            ...toItemData(item, sortOrder),
+            changeNote,
+            ...(!checked && wasChecked.has(id) ? { checked } : {}),
+          },
         })
       }
       for (const { item, sortOrder } of plan.create) {
