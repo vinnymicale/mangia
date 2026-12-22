@@ -98,6 +98,7 @@ restart.
 | `GOOGLE_DRIVE_FOLDER_ID` | no | — | The Drive folder to upload backups into. Share it with the service account's address. |
 | `GOOGLE_DRIVE_BACKUP_INTERVAL_HOURS` | no | `24` | Hours between Google Drive backups. |
 | `USDA_API_KEY` | no | `DEMO_KEY` | FoodData Central key for nutrition estimates, free from [api.data.gov](https://api.data.gov/signup/). Without one the shared `DEMO_KEY` is used, limited to 30 lookups an hour. |
+| `MARKET_BASKET_FLYER_URL` | no | the store's own address | Where the weekly flyer is read from. Only needed if the store moves it. |
 
 ## Develop
 
@@ -247,21 +248,28 @@ lifts the limit.
   how little is missing.
 - **Leftovers** — the other way round: "what uses this?" Name the half tub of
   ricotta and see recipes ranked on how little else they need.
+- **Plan** — the weeks ahead, and **Plan this week's shop**: load the Market
+  Basket flyer, pick from recipes that use what is on sale, and make one list
+  with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
 - **Lists** — shopping lists merged across recipes, each line tracing back to
   the recipes that wanted it. Staples you always have are skipped by
-  default.
+  default. A week's list can be updated when its recipes change, keeping what
+  is already checked.
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.
 - **Staples** — what you always have on hand, plus a tag editor for renaming
   and merging tags.
 - **Ingredients** — the nutrition values described above.
-- **Settings** — the LLM, the FoodData Central key, and backups.
+- **Settings** — the LLM, the FoodData Central key, recipes per week and diet,
+  and backups.
 
 ### Backups
 
 **/settings** can download every recipe as one
 `mangia-backup-YYYY-MM-DD.json` file and import one back; imported recipes are
-added alongside what is already there. It can also upload a backup to Google
+added alongside what is already there. The file also carries your non-secret
+settings and your answers about which flyer products match which ingredients,
+but not the flyers themselves. It can also upload a backup to Google
 Drive on an interval, using a service account and a folder shared with it.
 
 ## Settings
@@ -279,6 +287,7 @@ Each setting can also come from the environment. A value saved in the UI wins;
 | Provider, API key, model, base URL | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` |
 | Service account key, folder id, interval | `GOOGLE_DRIVE_CREDENTIALS`, `GOOGLE_DRIVE_FOLDER_ID`, `GOOGLE_DRIVE_BACKUP_INTERVAL_HOURS` |
 | USDA API key | `USDA_API_KEY` |
+| Recipes per week; required tags, foods to avoid, preferences | — |
 
 ### LLM providers
 
