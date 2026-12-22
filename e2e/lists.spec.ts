@@ -33,8 +33,16 @@ test('merges compatible quantities across recipes', async ({ page, request }) =>
   const id = `merge-${Date.now()}`
   await seed(request, id)
   await page.goto('/lists')
-  await page.getByLabel(`Pancakes ${id}`).check()
-  await page.getByLabel(`Waffles ${id}`).check()
+  // Found by name, then by ingredient. The first choice stays while searching.
+  const search = page.getByLabel('Search recipes to add')
+  await search.fill(`pancakes ${id}`)
+  await expect(page.getByRole('list', { name: 'Recipes' }).getByRole('checkbox')).toHaveCount(1)
+  await page.getByRole('checkbox', { name: `Pancakes ${id}` }).check()
+  await search.fill(`flour ${id}`)
+  await page.getByRole('checkbox', { name: `Waffles ${id}` }).check()
+  await search.fill('zzz nothing')
+  await expect(page.getByText('No recipe matches that.')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Chosen recipes' }).getByRole('listitem')).toHaveCount(2)
   await page.getByRole('button', { name: /Make a list from 2 recipes/ }).click()
 
   // 2 cups + 4 tbsp = 2.25 cups, attributed to both recipes. Asserted on the
@@ -130,4 +138,40 @@ test('keeps a list when the confirmation is cancelled', async ({ page, request }
 
   await page.reload()
   await expect(page.getByText(`Spared ${id}`)).toBeVisible()
+})
+
+test('shows a few recipes until asked for more, and filters by tag', async ({ page, request }) => {
+  const id = `few-${Date.now()}`
+  for (let i = 0; i < 5; i += 1) await seed(request, `${id}-${i}`)
+  await page.goto('/lists')
+  const boxes = page.getByRole('list', { name: 'Recipes' }).getByRole('checkbox')
+  await expect(boxes).toHaveCount(8)
+  await page.getByRole('button', { name: /^Show more/ }).click()
+  await expect.poll(() => boxes.count()).toBeGreaterThan(8)
+  await page.getByLabel('Tag', { exact: true }).selectOption(`${id}-3`)
+  await expect(boxes).toHaveCount(2)
+})
+
+test('adds a recipe to a list from its card and from its page', async ({ page, request }) => {
+  const id = `addto-${Date.now()}`
+  const [, waffles] = await seed(request, id)
+
+  // From the card, onto a new list, without opening the recipe.
+  await page.goto(`/?tag=${id}`)
+  await page.getByRole('button', { name: `Add Pancakes ${id} to a list` }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('New list name').fill(`Trip ${id}`)
+  await dialog.getByRole('button', { name: 'New list' }).click()
+  await expect(dialog.getByRole('status')).toContainText(`Added to Trip ${id}`)
+  await expect(dialog.getByRole('button', { name: `Already on Trip ${id}` })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page).toHaveURL(new RegExp(`tag=${id}`))
+
+  // From the recipe's page, onto that same list.
+  await page.goto(`/recipes/${waffles}`)
+  await page.getByRole('button', { name: 'Add to list' }).click()
+  await dialog.getByRole('button', { name: `Add to Trip ${id}` }).click()
+  await dialog.getByRole('link', { name: 'Open it' }).click()
+  await expect(page).toHaveURL(/\/lists\//)
+  await expect(page.getByRole('listitem').filter({ hasText: `flour ${id}` })).toContainText('2.25 cup')
 })

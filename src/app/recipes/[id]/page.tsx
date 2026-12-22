@@ -5,6 +5,7 @@ import { getRecipe } from '@/lib/db/recipes'
 import { listCookLog } from '@/lib/db/cookLog'
 import { hasRecipePhoto } from '@/lib/db/photos'
 import { BackLink, button, card } from '@/components/ui'
+import { AddToList } from '@/components/AddToList'
 import { DeleteButton } from '@/components/DeleteButton'
 import { CookHistory } from '@/components/CookHistory'
 import { NutritionDialog } from '@/components/nutrition/NutritionDialog'
@@ -102,6 +103,7 @@ export default async function RecipePage({
                 <ChefHat className="size-4" aria-hidden />
                 Cook this
               </Link>
+              <AddToList recipe={{ id: recipe.id, title: recipe.title }} />
               <Link
                 href={`/recipes/${recipe.id}/edit`}
                 className={button({ variant: 'secondary', size: 'lg' })}

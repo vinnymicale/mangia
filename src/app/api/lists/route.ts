@@ -1,12 +1,21 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { generateShoppingList } from '@/lib/db/shoppingList'
+import { generateShoppingList, listsForRecipe } from '@/lib/db/shoppingList'
 
 const BodySchema = z.object({
   recipeIds: z.array(z.string()).min(1),
   name: z.string().optional(),
   excludeStaples: z.boolean().default(true),
 })
+
+/** The lists a recipe could go on. */
+export async function GET(request: Request) {
+  const recipeId = new URL(request.url).searchParams.get('recipeId')
+  if (!recipeId) {
+    return NextResponse.json({ error: 'Expected a "recipeId".' }, { status: 400 })
+  }
+  return NextResponse.json({ lists: await listsForRecipe(recipeId) })
+}
 
 export async function POST(request: Request) {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null))

@@ -253,7 +253,8 @@ lifts the limit.
   with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
 - **Lists** — shopping lists merged across recipes, each line tracing back to
   the recipes that wanted it. Staples you always have are skipped by
-  default. A week's list can be updated when its recipes change, keeping what
+  default. Find recipes by name, ingredient, tag or time, or use **Add to
+  list** on any recipe or its card. A week's list can be updated when its recipes change, keeping what
   is already checked.
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.

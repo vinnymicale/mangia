@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { listShoppingLists } from '@/lib/db/shoppingList'
-import { listRecipes } from '@/lib/db/recipes'
+import { listPickableRecipes } from '@/lib/db/recipes'
 import { RecipePicker } from '@/components/RecipePicker'
 import { card, PageTitle } from '@/components/ui'
 import { DeleteButton } from '@/components/DeleteButton'
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function ListsPage() {
   const [lists, recipes] = await Promise.all([
     listShoppingLists(),
-    listRecipes({ sort: 'recent' }),
+    listPickableRecipes(),
   ])
 
   return (
@@ -21,7 +21,7 @@ export default async function ListsPage() {
         <PageTitle>Shopping lists</PageTitle>
         {lists.length === 0 ? (
           <p className="text-(--color-ink-2)">
-            No lists yet. Pick a few recipes below to build one.
+            No lists yet. Pick a few recipes to build one.
           </p>
         ) : (
           <ul className="space-y-2.5">
@@ -52,7 +52,7 @@ export default async function ListsPage() {
         )}
       </section>
 
-      <RecipePicker recipes={recipes.map(({ id, title }) => ({ id, title }))} />
+      <RecipePicker recipes={recipes} />
     </div>
   )
 }

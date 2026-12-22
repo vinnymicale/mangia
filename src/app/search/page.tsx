@@ -48,7 +48,7 @@ export default async function SearchPage({
         <ul className="mt-8 card-grid">
           {ranked.map((recipe) => (
             <li key={recipe.id}>
-              <RecipeCard {...recipe} />
+              <RecipeCard {...recipe} addToList />
             </li>
           ))}
         </ul>

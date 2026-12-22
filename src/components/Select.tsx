@@ -96,7 +96,7 @@ export function Select({
       {open && (
         <ul
           role="listbox"
-          className="absolute top-full left-0 z-30 mt-1.5 min-w-full overflow-hidden rounded-[9px] border border-(--color-border) bg-(--color-surface) py-1 shadow-(--shadow-card-hover)"
+          className="absolute top-full left-0 z-30 mt-1.5 max-h-80 min-w-full overflow-y-auto rounded-[9px] border border-(--color-border) bg-(--color-surface) py-1 shadow-(--shadow-card-hover)"
         >
           {options.map((option) => {
             const selected = option.value === value

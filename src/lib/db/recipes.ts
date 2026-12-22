@@ -194,6 +194,27 @@ export async function listRecipes(opts: {
   })
 }
 
+/** The library as the list builder searches it, newest first. */
+export async function listPickableRecipes() {
+  const recipes = await db.recipe.findMany({
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true, title: true, description: true, prepMinutes: true, cookMinutes: true, lastCookedAt: true,
+      tags: { select: { tag: { select: { name: true } } } },
+      ingredients: { select: { ingredient: { select: { name: true } } } },
+    },
+  })
+  return recipes.map((recipe) => ({
+    id: recipe.id,
+    title: recipe.title,
+    description: recipe.description,
+    minutes: (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0),
+    cookedAt: recipe.lastCookedAt?.getTime() ?? null,
+    tags: recipe.tags.map((link) => link.tag.name),
+    ingredients: recipe.ingredients.map((link) => link.ingredient.name),
+  }))
+}
+
 async function listByTotalTime(opts: { sort?: RecipeSort; tag?: string; maxMinutes?: number }) {
   const conditions: string[] = []
   const params: unknown[] = []

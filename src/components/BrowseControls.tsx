@@ -12,10 +12,17 @@ const SORTS = [
   { value: 'cooked', label: 'Last cooked' },
 ]
 
+export interface RecipeFilterValue {
+  tag: string
+  sort: string
+  /** As typed; empty for no limit. */
+  maxMinutes: string
+}
+
+/** The Recipes page's filters, kept in its URL. */
 export function BrowseControls({ tags }: { tags: string[] }) {
   const router = useRouter()
   const params = useSearchParams()
-  const active = params.get('tag') ?? ''
 
   function setParam(key: string, value: string) {
     const next = new URLSearchParams(params.toString())
@@ -25,42 +32,81 @@ export function BrowseControls({ tags }: { tags: string[] }) {
   }
 
   return (
-    <div className="mb-7 space-y-3 xl:flex xl:items-start xl:justify-between xl:gap-8 xl:space-y-0">
+    <RecipeFilters
+      tags={tags}
+      value={{
+        tag: params.get('tag') ?? '',
+        sort: params.get('sort') ?? 'recent',
+        maxMinutes: params.get('maxMinutes') ?? '',
+      }}
+      onChange={setParam}
+      className="mb-7 xl:flex xl:items-start xl:justify-between xl:gap-8 xl:space-y-0"
+    />
+  )
+}
+
+/** Tag, sort and time, the same wherever recipes are chosen from. */
+export function RecipeFilters({
+  tags,
+  value: { tag: active, sort, maxMinutes },
+  onChange,
+  compact = false,
+  className,
+}: {
+  tags: string[]
+  value: RecipeFilterValue
+  onChange: (key: keyof RecipeFilterValue, value: string) => void
+  /** Tags in a dropdown, where a wall of chips would push the results away. */
+  compact?: boolean
+  className?: string
+}) {
+  return (
+    <div className={cn('space-y-3', className)}>
       {/* Tags are the filter people reach for most, so they get the whole row
           as one-tap chips rather than being buried in a dropdown. */}
-      <div className="flex flex-wrap gap-[7px]">
-        {[{ value: '', label: 'All' }, ...tags.map((tag) => ({ value: tag, label: tag }))].map(
-          ({ value, label }) => {
-            const on = value === active
-            return (
-              <button
-                key={value || '__all'}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setParam('tag', value)}
-                className={cn(
-                  'rounded-full border px-3.5 py-[5px] text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors',
-                  on
-                    ? 'border-(--color-accent) bg-(--color-accent) text-(--color-accent-ink)'
-                    : 'border-(--color-border) text-(--color-ink-2) hover:border-(--color-accent) hover:text-(--color-accent)',
-                )}
-              >
-                {label}
-              </button>
-            )
-          },
-        )}
-      </div>
+      {!compact && (
+        <div className="flex flex-wrap gap-[7px]">
+          {[{ value: '', label: 'All' }, ...tags.map((tag) => ({ value: tag, label: tag }))].map(
+            ({ value, label }) => {
+              const on = value === active
+              return (
+                <button
+                  key={value || '__all'}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onChange('tag', value)}
+                  className={cn(
+                    'rounded-full border px-3.5 py-[5px] text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors',
+                    on
+                      ? 'border-(--color-accent) bg-(--color-accent) text-(--color-accent-ink)'
+                      : 'border-(--color-border) text-(--color-ink-2) hover:border-(--color-accent) hover:text-(--color-accent)',
+                  )}
+                >
+                  {label}
+                </button>
+              )
+            },
+          )}
+        </div>
+      )}
 
       {/* Sort and time cap have no chip equivalent -- they are ranges and
           orderings, not membership -- so they stay as a quieter second row,
           or at the far end of the first where there is room. */}
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+        {compact && (
+          <Select
+            label="Tag"
+            options={[{ value: '', label: 'Any' }, ...tags.map((tag) => ({ value: tag, label: tag }))]}
+            value={active}
+            onChange={(value) => onChange('tag', value)}
+          />
+        )}
         <Select
           label="Sort by"
           options={SORTS}
-          value={params.get('sort') ?? 'recent'}
-          onChange={(value) => setParam('sort', value)}
+          value={sort}
+          onChange={(value) => onChange('sort', value)}
         />
         <label>
           <span className="sr-only">Maximum minutes</span>
@@ -69,8 +115,11 @@ export function BrowseControls({ tags }: { tags: string[] }) {
             inputMode="numeric"
             placeholder="Max minutes"
             className={cn(field, 'w-32 py-2 text-sm')}
-            defaultValue={params.get('maxMinutes') ?? ''}
-            onBlur={(event) => setParam('maxMinutes', event.target.value.trim())}
+            defaultValue={maxMinutes}
+            onBlur={(event) => onChange('maxMinutes', event.target.value.trim())}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+            }}
           />
         </label>
       </div>

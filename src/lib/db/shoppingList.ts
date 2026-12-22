@@ -2,7 +2,7 @@ import { db } from './client'
 import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
 import { resolveIngredient, findUnknownNames } from './ingredients'
-import { listWeekRecipes } from './plan'
+import { createPlanItem, listWeekRecipes } from './plan'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
 import { formatQuantity } from '@/lib/utils'
@@ -203,6 +203,12 @@ export interface ListUpdate {
 /** Converted sums pick up float noise, which is not a bigger quantity. */
 const MORE = 1.001
 
+/** What a line says when it was bought and then a recipe wanted more. */
+function moreNeeded(line: { quantity: number | null; unit: string | null }): string {
+  const was = [formatQuantity(line.quantity), line.unit].filter(Boolean).join(' ')
+  return was === '' ? 'More needed' : `More needed: you had ${was}`
+}
+
 /**
  * Works out what a week's list needs to match its recipes again, without
  * losing what has been done to it. A line is the same line when the ingredient
@@ -230,8 +236,7 @@ export function planListUpdate(existing: ExistingLine[], merged: MergedItem[]): 
 
     let { changeNote } = line
     if (more && line.checked) {
-      const was = [formatQuantity(line.quantity), line.unit].filter(Boolean).join(' ')
-      changeNote = was === '' ? 'More needed' : `More needed: you had ${was}`
+      changeNote = moreNeeded(line)
     } else if (less) {
       changeNote = null
     }
@@ -322,6 +327,99 @@ export async function syncWeekList(week: Date, now: Date): Promise<string | null
     },
     { timeout: 30_000 },
   )
+}
+
+/**
+ * Adds one recipe to a list that already exists. Its amounts go onto the lines
+ * already there, and a line that was bought is unchecked if that takes it past
+ * what was bought. Adding a recipe the list already has changes nothing.
+ *
+ * A week's list is worked out from the plan, so there the recipe goes on the
+ * plan: a line put straight on the list would be gone at the next update.
+ *
+ * Null when the list or the recipe does not exist.
+ */
+export async function addRecipeToList(
+  listId: string,
+  recipeId: string,
+  now: Date,
+): Promise<{ added: boolean } | null> {
+  const [list, recipe] = await Promise.all([
+    db.shoppingList.findUnique({ where: { id: listId }, select: { weekStart: true } }),
+    db.recipe.findUnique({ where: { id: recipeId }, select: { title: true, servings: true } }),
+  ])
+  if (list === null || recipe === null) return null
+
+  if (list.weekStart !== null) {
+    const { weekStart } = list
+    const planned = (await listWeekRecipes(weekStart)).some((pick) => pick.recipeId === recipeId)
+    if (!planned) {
+      await createPlanItem({
+        weekStart, name: recipe.title, kind: 'recipe', source: 'mangia',
+        recipeId, servings: recipe.servings,
+      })
+    }
+    await syncWeekList(weekStart, now)
+    return { added: !planned }
+  }
+
+  const merged = await mergeRecipes([recipeId], true)
+  return db.$transaction(async (tx) => {
+    const lines = await tx.shoppingListItem.findMany({
+      where: { listId },
+      include: { sources: true },
+      orderBy: { sortOrder: 'asc' },
+    })
+    if (lines.some((line) => line.sources.some((source) => source.recipeId === recipeId))) {
+      return { added: false }
+    }
+
+    let sortOrder = Math.max(-1, ...lines.map((line) => line.sortOrder))
+    for (const item of merged) {
+      // A typed line has no note, and is left as it was typed.
+      const line = lines.find(
+        (row) =>
+          row.note !== null &&
+          row.ingredientId === item.ingredientId &&
+          unitsMerge(row.unit, item.unit),
+      )
+      if (line === undefined) {
+        sortOrder += 1
+        await tx.shoppingListItem.create({ data: { listId, ...toItemData(item, sortOrder) } })
+        continue
+      }
+      const extra =
+        item.quantity === null ? null : convertQuantity(item.quantity, item.unit, line.unit)
+      await tx.shoppingListItem.update({
+        where: { id: line.id },
+        data: {
+          quantity: extra === null ? line.quantity : (line.quantity ?? 0) + extra,
+          note: [line.note, ...item.rawTexts].filter(Boolean).join('; '),
+          sources: { create: { recipeId } },
+          ...(line.checked && extra !== null
+            ? { checked: false, changeNote: moreNeeded(line) }
+            : {}),
+        },
+      })
+    }
+    return { added: true }
+  })
+}
+
+/** Every list, newest first, and whether each already has the recipe on it. */
+export async function listsForRecipe(recipeId: string) {
+  const lists = await db.shoppingList.findMany({
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      name: true,
+      weekStart: true,
+      items: { where: { sources: { some: { recipeId } } }, select: { id: true }, take: 1 },
+    },
+  })
+  return lists.map(({ id, name, weekStart, items }) => ({
+    id, name, weekly: weekStart !== null, hasRecipe: items.length > 0,
+  }))
 }
 
 /** The id of the list a week already has, if any. */

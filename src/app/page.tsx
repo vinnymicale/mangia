@@ -57,7 +57,7 @@ export default async function HomePage({
         <ul className="card-grid">
           {recipes.map((recipe) => (
             <li key={recipe.id}>
-              <RecipeCard {...recipe} />
+              <RecipeCard {...recipe} addToList />
             </li>
           ))}
         </ul>

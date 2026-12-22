@@ -225,6 +225,78 @@ describe('generateShoppingList', () => {
   })
 })
 
+describe('addRecipeToList', () => {
+  const NOW = new Date(2026, 11, 22, 12)
+
+  it('adds to the lines already there, and unchecks what is now short', async () => {
+    const { createRecipe } = await import('./recipes')
+    const { generateShoppingList, getShoppingList, addRecipeToList, addManualItem, toggleItemChecked } =
+      await import('./shoppingList')
+    const a = await createRecipe({
+      title: 'Add A', instructions: '',
+      ingredients: [ing('oats', 1, 'cup'), ing('honey', null, null), ing('nutmeg', 1, 'teaspoon')],
+    })
+    const b = await createRecipe({
+      title: 'Add B', instructions: '',
+      ingredients: [ing('oats', 8, 'tablespoon'), ing('honey', null, null), ing('dates', 3, null)],
+    })
+    const listId = await generateShoppingList([a])
+    await addManualItem(listId, { name: 'dates' })
+    for (const item of (await getShoppingList(listId))!.items) await toggleItemChecked(item.id, true)
+
+    expect(await addRecipeToList(listId, b, NOW)).toEqual({ added: true })
+    const rows = (await getShoppingList(listId))!.items.map((i) => [
+      i.ingredient!.name, i.quantity, i.unit, i.checked, i.changeNote, i.sources.length,
+    ])
+    expect(rows).toEqual([
+      ['oats', 1.5, 'cup', false, 'More needed: you had 1 cup', 2],
+      ['honey', null, null, true, null, 2],
+      ['nutmeg', 1, 'teaspoon', true, null, 1],
+      ['dates', null, null, true, null, 0],
+      ['dates', 3, null, false, null, 1],
+    ])
+  })
+
+  it('changes nothing the second time, and says what each list has', async () => {
+    const { createRecipe } = await import('./recipes')
+    const { generateShoppingList, getShoppingList, addRecipeToList, listsForRecipe } =
+      await import('./shoppingList')
+    const id = await createRecipe({
+      title: 'Twice', instructions: '', ingredients: [ing('quinoa', 1, 'cup')],
+    })
+    const listId = await generateShoppingList([])
+    const has = async () => (await listsForRecipe(id)).find((list) => list.id === listId)?.hasRecipe
+    expect(await has()).toBe(false)
+    expect(await addRecipeToList(listId, id, NOW)).toEqual({ added: true })
+    expect(await addRecipeToList(listId, id, NOW)).toEqual({ added: false })
+    expect(await has()).toBe(true)
+    expect((await getShoppingList(listId))!.items.map((i) => i.quantity)).toEqual([1])
+  })
+
+  it('puts it on the plan for a week’s list, so an update keeps it', async () => {
+    const { createRecipe } = await import('./recipes')
+    const { createPlanItem, listWeekRecipes } = await import('./plan')
+    const { getShoppingList, addRecipeToList, syncWeekList } = await import('./shoppingList')
+    const week = new Date('2026-12-21T00:00:00Z')
+    const a = await createRecipe({ title: 'Week A', instructions: '', ingredients: [ing('barley', 1, 'cup')] })
+    const b = await createRecipe({ title: 'Week B', instructions: '', ingredients: [ing('barley', 2, 'cup')] })
+    await createPlanItem({ weekStart: week, name: 'Week A', kind: 'recipe', source: 'mangia', recipeId: a })
+    const listId = (await syncWeekList(week, NOW))!
+
+    expect(await addRecipeToList(listId, b, NOW)).toEqual({ added: true })
+    expect(await addRecipeToList(listId, b, NOW)).toEqual({ added: false })
+    await syncWeekList(week, NOW)
+    expect((await getShoppingList(listId))!.items.map((i) => i.quantity)).toEqual([3])
+    expect((await listWeekRecipes(week)).map((pick) => pick.recipeId)).toEqual([a, b])
+  })
+
+  it('reports a missing list or recipe', async () => {
+    const { generateShoppingList, addRecipeToList } = await import('./shoppingList')
+    expect(await addRecipeToList('nope', 'nope', NOW)).toBeNull()
+    expect(await addRecipeToList(await generateShoppingList([]), 'nope', NOW)).toBeNull()
+  })
+})
+
 describe('toggleItemChecked', () => {
   it('marks an item checked and back', async () => {
     const { createRecipe } = await import('./recipes')
