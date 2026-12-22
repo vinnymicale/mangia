@@ -141,6 +141,50 @@ test('adds a recipe from its card and from its page, in one tap', async ({ page,
   await expect(line(page, `flour ${id}`)).toContainText('2.25 cup')
 })
 
+test('a line cleared from another phone goes quietly when it is checked', async ({ page, request }) => {
+  await page.goto('/list')
+  for (const name of ['Foil', 'Twine']) await add(page, name)
+  await emptyList(request)
+  await line(page, 'Foil').getByRole('checkbox').click()
+  await expect(page.getByText('The list is empty.')).toBeVisible()
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
+})
+
+test('a tick made while the page is refreshing stays', async ({ page }) => {
+  await page.goto('/list')
+  for (const name of ['Foil', 'Twine']) await add(page, name)
+  await page.reload()
+
+  // Reads the list as it is now, but delivers it only after the tick is saved.
+  let deliver = () => {}
+  const held = new Promise<void>((resolve) => { deliver = resolve })
+  let read = () => {}
+  const stale = new Promise<void>((resolve) => { read = resolve })
+  await page.route(/\/list\?.*_rsc=/, async (route) => {
+    const response = await route.fetch()
+    read()
+    await held
+    await route.fulfill({ response })
+  })
+  let asked = false
+  void stale.then(() => { asked = true })
+  // Asked again until it is heard: the page may not be listening straight after loading.
+  await expect(async () => {
+    if (!asked) await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await page.waitForTimeout(200)
+    expect(asked).toBe(true)
+  }).toPass()
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+  const box = line(page, 'Foil').getByRole('checkbox')
+  await box.check()
+  await saved
+  const delivered = page.waitForResponse(/\/list\?.*_rsc=/)
+  deliver()
+  await (await delivered).finished()
+  await page.waitForTimeout(300)
+  await expect(box).toBeChecked()
+})
+
 test('an old list address leads to the list', async ({ page }) => {
   await page.goto('/lists/some-old-id')
   await expect(page).toHaveURL(/\/list$/)

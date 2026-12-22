@@ -1,9 +1,10 @@
+import type { Prisma } from '@/generated/prisma/client'
 import { db } from './client'
 import { categorize } from './categories'
 import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
 import { resolveIngredient, findUnknownNames, normalizeIngredientName } from './ingredients'
-import { listWeekRecipes } from './plan'
+import { listWeekRecipes, titleKey } from './plan'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
 import {
   normalizeUnit,
@@ -111,10 +112,18 @@ function convertQuantity(
   return (quantity * fromFactor) / toFactor
 }
 
+type Tx = Prisma.TransactionClient
+
 /** The one list there is. The migration that made it one gave it this id. */
 const LIST_ID = 'list'
 
-async function ensureList(tx: Pick<typeof db, 'shoppingList'>): Promise<void> {
+/**
+ * Checking what is there and adding to it are one transaction, so two people
+ * pressing at once do not both add. A full week is a lot of writes.
+ */
+const SLOW = { timeout: 30_000, maxWait: 30_000 }
+
+async function ensureList(tx: Tx): Promise<void> {
   await tx.shoppingList.upsert({
     where: { id: LIST_ID },
     create: { id: LIST_ID, name: 'Shopping list' },
@@ -135,16 +144,51 @@ export async function getShoppingList() {
 }
 
 /**
- * Recipes with something still to buy. Once everything a recipe wanted is
- * bought it no longer counts, so it can be added again for another week.
+ * How far along each recipe with something still to buy is:
+ *
+ * - `unbought`: every line it wanted is there and unchecked.
+ * - `started`: every line is there, some of them checked.
+ * - `leftover`: some were bought and cleared, so that shop is over and what
+ *   remains is what nobody bought, such as salt that was in the cupboard.
  */
-export async function recipesOnList(): Promise<Set<string>> {
-  const sources = await db.shoppingItemSource.findMany({
-    where: { item: { listId: LIST_ID, checked: false } },
-    select: { recipeId: true },
-    distinct: ['recipeId'],
+async function recipeProgress(
+  tx: Tx,
+): Promise<Map<string, 'unbought' | 'started' | 'leftover'>> {
+  const sources = await tx.shoppingItemSource.findMany({
+    where: { item: { listId: LIST_ID } },
+    select: { recipeId: true, item: { select: { checked: true, ingredientId: true } } },
   })
-  return new Set(sources.map((source) => source.recipeId))
+  const open = new Set(sources.filter((s) => !s.item.checked).map((s) => s.recipeId))
+  const [rows, staples] = await Promise.all([
+    tx.recipeIngredient.findMany({
+      where: { recipeId: { in: [...open] } },
+      select: { recipeId: true, ingredientId: true },
+    }),
+    tx.pantryStaple.findMany({ select: { ingredientId: true } }),
+  ])
+  const always = new Set(staples.map((staple) => staple.ingredientId))
+
+  return new Map(
+    [...open].map((recipeId) => {
+      const own = sources.filter((s) => s.recipeId === recipeId)
+      const there = new Set(own.map((s) => s.item.ingredientId))
+      const whole = rows.every(
+        (row) =>
+          row.recipeId !== recipeId || always.has(row.ingredientId) || there.has(row.ingredientId),
+      )
+      if (!whole) return [recipeId, 'leftover'] as const
+      return [recipeId, own.some((s) => s.item.checked) ? 'started' : 'unbought'] as const
+    }),
+  )
+}
+
+/**
+ * Recipes being shopped for. One whose shop is over no longer counts, so it can
+ * be added again for another week.
+ */
+export async function recipesOnList(tx: Tx = db): Promise<Set<string>> {
+  const progress = await recipeProgress(tx)
+  return new Set([...progress].filter(([, state]) => state !== 'leftover').map(([id]) => id))
 }
 
 /**
@@ -155,13 +199,13 @@ export async function recipesOnList(): Promise<Set<string>> {
  * checked line is a record of what is in the basket and stays as it is, so
  * needing more of it starts a new line. A typed line stays as it was typed.
  */
-async function addRecipes(recipeIds: string[]): Promise<number> {
+async function addRecipes(tx: Tx, recipeIds: string[]): Promise<number> {
   const [recipes, staples] = await Promise.all([
-    db.recipe.findMany({
+    tx.recipe.findMany({
       where: { id: { in: recipeIds } },
       include: { ingredients: { include: { ingredient: true }, orderBy: { sortOrder: 'asc' } } },
     }),
-    db.pantryStaple.findMany({ select: { ingredientId: true } }),
+    tx.pantryStaple.findMany({ select: { ingredientId: true } }),
   ])
   const always = new Set(staples.map((staple) => staple.ingredientId))
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
@@ -182,78 +226,75 @@ async function addRecipes(recipeIds: string[]): Promise<number> {
     ).map((item) => ({ ...item, recipeId })),
   )
 
-  await db.$transaction(
-    async (tx) => {
-      await ensureList(tx)
-      const lines = await tx.shoppingListItem.findMany({
-        where: { listId: LIST_ID },
-        orderBy: { sortOrder: 'asc' },
-      })
-      let sortOrder = lines.at(-1)?.sortOrder ?? -1
+    await ensureList(tx)
+    const lines = await tx.shoppingListItem.findMany({
+      where: { listId: LIST_ID },
+      orderBy: { sortOrder: 'asc' },
+    })
+    let sortOrder = lines.at(-1)?.sortOrder ?? -1
 
-      for (const { recipeId, ...item } of wanted) {
-        const note = item.rawTexts.join('; ')
-        const line = lines.find(
-          (row) =>
-            !row.checked &&
-            // Generated lines carry the recipe's wording; typed ones have none.
-            row.note !== null &&
-            row.ingredientId === item.ingredientId &&
-            unitsMerge(row.unit, item.unit),
+    for (const { recipeId, ...item } of wanted) {
+      const note = item.rawTexts.join('; ')
+      const line = lines.find(
+        (row) =>
+          !row.checked &&
+          // Generated lines carry the recipe's wording; typed ones have none.
+          row.note !== null &&
+          row.ingredientId === item.ingredientId &&
+          unitsMerge(row.unit, item.unit),
+      )
+      if (line === undefined) {
+        sortOrder += 1
+        lines.push(
+          await tx.shoppingListItem.create({
+            data: {
+              listId: LIST_ID,
+              ingredientId: item.ingredientId,
+              quantity: item.quantity,
+              unit: item.unit,
+              note,
+              sortOrder,
+              sources: { create: { recipeId, quantity: item.quantity } },
+            },
+          }),
         )
-        if (line === undefined) {
-          sortOrder += 1
-          lines.push(
-            await tx.shoppingListItem.create({
-              data: {
-                listId: LIST_ID,
-                ingredientId: item.ingredientId,
-                quantity: item.quantity,
-                unit: item.unit,
-                note,
-                sortOrder,
-                sources: { create: { recipeId, quantity: item.quantity } },
-              },
-            }),
-          )
-          continue
-        }
-
-        const share =
-          item.quantity === null ? null : convertQuantity(item.quantity, item.unit, line.unit)
-        if (share !== null) line.quantity = (line.quantity ?? 0) + share
-        line.note = `${line.note}; ${note}`
-        await tx.shoppingListItem.update({
-          where: { id: line.id },
-          data: { quantity: line.quantity, note: line.note },
-        })
-        const key = { shoppingListItemId: line.id, recipeId }
-        const source = await tx.shoppingItemSource.findUnique({
-          where: { shoppingListItemId_recipeId: key },
-        })
-        const quantity = share === null ? (source?.quantity ?? null) : (source?.quantity ?? 0) + share
-        await tx.shoppingItemSource.upsert({
-          where: { shoppingListItemId_recipeId: key },
-          create: { ...key, quantity },
-          update: { quantity },
-        })
+        continue
       }
-    },
-    { timeout: 30_000 },
-  )
+
+      const share =
+        item.quantity === null ? null : convertQuantity(item.quantity, item.unit, line.unit)
+      if (share !== null) line.quantity = (line.quantity ?? 0) + share
+      line.note = `${line.note}; ${note}`
+      await tx.shoppingListItem.update({
+        where: { id: line.id },
+        data: { quantity: line.quantity, note: line.note },
+      })
+      const key = { shoppingListItemId: line.id, recipeId }
+      const source = await tx.shoppingItemSource.findUnique({
+        where: { shoppingListItemId_recipeId: key },
+      })
+      const quantity = share === null ? (source?.quantity ?? null) : (source?.quantity ?? 0) + share
+      await tx.shoppingItemSource.upsert({
+        where: { shoppingListItemId_recipeId: key },
+        create: { ...key, quantity },
+        update: { quantity },
+      })
+    }
   return wanted.length
 }
 
 /**
- * Adds one recipe. `already` when it is on the list and not all bought, and
+ * Adds one recipe. `already` when it is on the list and not yet shopped for, and
  * `nothing` when everything in it is a staple. Null when there is no such recipe.
  */
 export async function addRecipeToList(
   recipeId: string,
 ): Promise<'added' | 'already' | 'nothing' | null> {
-  if ((await db.recipe.count({ where: { id: recipeId } })) === 0) return null
-  if ((await recipesOnList()).has(recipeId)) return 'already'
-  return (await addRecipes([recipeId])) > 0 ? 'added' : 'nothing'
+  return db.$transaction(async (tx) => {
+    if ((await tx.recipe.count({ where: { id: recipeId } })) === 0) return null
+    if ((await recipesOnList(tx)).has(recipeId)) return 'already'
+    return (await addRecipes(tx, [recipeId])) > 0 ? 'added' : 'nothing'
+  }, SLOW)
 }
 
 /**
@@ -282,9 +323,17 @@ export async function removeRecipeFromList(recipeId: string): Promise<void> {
         where: { shoppingListItemId_recipeId: { shoppingListItemId: item.id, recipeId } },
       })
     }
-    const recipe = await tx.recipe.findUnique({ where: { id: recipeId }, select: { title: true } })
+    // Entries typed on the board are matched by title, as when they were added.
+    const [recipe, named] = await Promise.all([
+      tx.recipe.findUnique({ where: { id: recipeId }, select: { title: true } }),
+      tx.planItem.findMany({
+        where: { recipeId: null, listedAt: { not: null } },
+        select: { id: true, name: true },
+      }),
+    ])
+    const typed = named.filter((item) => recipe && titleKey(item.name) === titleKey(recipe.title))
     await tx.planItem.updateMany({
-      where: { OR: [{ recipeId }, ...(recipe ? [{ recipeId: null, name: recipe.title }] : [])] },
+      where: { OR: [{ recipeId }, { id: { in: typed.map((item) => item.id) } }] },
       data: { listedAt: null },
     })
   })
@@ -292,30 +341,34 @@ export async function removeRecipeFromList(recipeId: string): Promise<void> {
 
 /**
  * Puts a week's planned recipes on the list, each once however often this is
- * asked. A recipe already put there from its own page is not added again.
- * Returns how many recipes were new.
+ * asked. A recipe already added from its own page is not added again, but only
+ * while none of it is bought: anything less may be left over from another
+ * week, and a doubled line is easier to spot than a missing one. Returns how
+ * many recipes were new.
  */
 export async function addWeekToList(week: Date, now: Date): Promise<number> {
-  const [picks, onList] = await Promise.all([listWeekRecipes(week), recipesOnList()])
-  const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed)
-  const fromPlan = new Set(picks.filter((pick) => pick.listed).map((pick) => pick.recipeId))
+  return db.$transaction(async (tx) => {
+    const [picks, progress] = await Promise.all([listWeekRecipes(week, tx), recipeProgress(tx)])
+    const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed)
+    const fromPlan = new Set(picks.filter((pick) => pick.listed).map((pick) => pick.recipeId))
 
-  const adding: string[] = []
-  for (const { recipeId } of fresh) {
-    if (recipeId === null) continue
-    if (onList.has(recipeId) && !fromPlan.has(recipeId)) {
-      // That one is this one. A second helping in the same week still counts.
-      fromPlan.add(recipeId)
-      continue
+    const adding: string[] = []
+    for (const { recipeId } of fresh) {
+      if (recipeId === null) continue
+      if (progress.get(recipeId) === 'unbought' && !fromPlan.has(recipeId)) {
+        // That one is this one. A second helping in the same week still counts.
+        fromPlan.add(recipeId)
+        continue
+      }
+      adding.push(recipeId)
     }
-    adding.push(recipeId)
-  }
-  if (adding.length > 0) await addRecipes(adding)
-  await db.planItem.updateMany({
-    where: { id: { in: fresh.map((pick) => pick.itemId) } },
-    data: { listedAt: now },
-  })
-  return adding.length
+    if (adding.length > 0) await addRecipes(tx, adding)
+    await tx.planItem.updateMany({
+      where: { id: { in: fresh.map((pick) => pick.itemId) } },
+      data: { listedAt: now },
+    })
+    return adding.length
+  }, SLOW)
 }
 
 /** Sale prices running today, by ingredient. Empty with no flyer, or an old one. */
@@ -326,8 +379,13 @@ export async function listCurrentSales(now: Date) {
   return { endsOn: flyer.endsOn, sales: (await listSales(flyer)).sales }
 }
 
-export async function toggleItemChecked(itemId: string, checked: boolean): Promise<void> {
-  await db.shoppingListItem.update({ where: { id: itemId }, data: { checked } })
+/** False when the line is gone, such as cleared from another phone. */
+export async function toggleItemChecked(itemId: string, checked: boolean): Promise<boolean> {
+  const { count } = await db.shoppingListItem.updateMany({
+    where: { id: itemId },
+    data: { checked },
+  })
+  return count > 0
 }
 
 export async function addManualItem(input: {

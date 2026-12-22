@@ -158,14 +158,17 @@ export interface WeekRecipe {
  * What is in one week's pool, with each entry tied to its recipe. A name typed
  * on the board carries no recipe id, so an exact title counts as the recipe.
  */
-export async function listWeekRecipes(weekStart: Date): Promise<WeekRecipe[]> {
-  const items = await db.planItem.findMany({
+export async function listWeekRecipes(
+  weekStart: Date,
+  tx: Pick<typeof db, 'planItem' | 'recipe'> = db,
+): Promise<WeekRecipe[]> {
+  const items = await tx.planItem.findMany({
     where: { weekStart: startOfWeek(weekStart) },
     include: { recipe: { select: { title: true } } },
     orderBy: { createdAt: 'asc' },
   })
   const unlinked = items.some((item) => item.recipeId === null)
-  const recipes = unlinked ? await db.recipe.findMany({ select: { id: true, title: true } }) : []
+  const recipes = unlinked ? await tx.recipe.findMany({ select: { id: true, title: true } }) : []
   const idByTitle = new Map(recipes.map((recipe) => [titleKey(recipe.title), recipe.id]))
   return items.map((item) => ({
     itemId: item.id,

@@ -41,6 +41,8 @@ adds the new one.
 - Taking a recipe out of the week does not take it off the list, since it may be
   half bought. Use the **×** beside its name on the list: that removes its share
   of anything not bought yet.
+- A recipe planned again another week is added again, even if something from last
+  time, such as salt, was never checked off.
 - Sale prices show while the flyer is running, and go when it ends.
 
 Quantities are what the recipes are written for. Servings set on the plan do

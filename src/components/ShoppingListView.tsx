@@ -57,18 +57,24 @@ export function ShoppingListView({
   const [saleOnly, setSaleOnly] = useState(false)
   const [pending, startTransition] = useTransition()
 
+  // Boxes ticked since the last refresh was asked for. Its answer may have been
+  // read before the tick was saved, and must not appear to undo it.
+  const [ticked, setTicked] = useState<Record<string, boolean>>({})
+
   // Rows are kept here so a tap shows at once, and replaced whenever the
   // server sends the list again.
   if (seen !== items) {
     setSeen(items)
-    setRows(items)
+    setRows(items.map((row) => ({ ...row, checked: ticked[row.id] ?? row.checked })))
   }
 
   // Two people shop from this. Coming back to the page picks up what the other
   // one has added or checked.
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === 'visible') router.refresh()
+      if (document.visibilityState !== 'visible') return
+      setTicked({})
+      router.refresh()
     }
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
@@ -101,6 +107,8 @@ export function ShoppingListView({
       const response = await fetch('/api/list/items', { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setRows((current) => current.filter((row) => !row.checked))
+      // It clears what anyone has checked, which may be more than showed here.
+      router.refresh()
     } catch {
       setError('Could not clear those items.')
     } finally {
@@ -114,8 +122,10 @@ export function ShoppingListView({
    * box never shows a state the server disagrees with.
    */
   async function toggle(id: string, next: boolean) {
-    const mark = (value: boolean) =>
+    const mark = (value: boolean) => {
+      setTicked((current) => ({ ...current, [id]: value }))
       setRows((current) => current.map((row) => (row.id === id ? { ...row, checked: value } : row)))
+    }
     mark(next)
     setError(null)
     try {
@@ -124,6 +134,12 @@ export function ShoppingListView({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ itemId: id, checked: next }),
       })
+      if (response.status === 404) {
+        // Cleared from the other phone. Take the row away rather than undo it.
+        setRows((current) => current.filter((row) => row.id !== id))
+        router.refresh()
+        return
+      }
       if (!response.ok) throw new Error()
     } catch {
       mark(!next)
@@ -147,6 +163,7 @@ export function ShoppingListView({
       // what was typed in the box to retry.
       setDraft('')
       setRows((current) => [...current, item])
+      router.refresh()
     } catch {
       setError('Could not add that item.')
     }

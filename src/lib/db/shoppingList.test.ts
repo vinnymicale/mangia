@@ -254,6 +254,11 @@ describe('the shopping list', () => {
     expect(await lines()).toEqual(['0.25 cup flour', '1 cup milk x', 'dates'])
   })
 
+  it('says so when a line to check has already gone', async () => {
+    const { toggleItemChecked } = await load()
+    expect(await toggleItemChecked('gone', true)).toBe(false)
+  })
+
   it('clears only what is checked', async () => {
     const { addManualItem, clearCheckedItems } = await load()
     await addManualItem({ name: 'Foil' })
@@ -316,6 +321,46 @@ describe('the shopping list', () => {
       await plan('A', a)
       expect(await addWeekToList(WEEK, NOW)).toBe(0)
       expect(await lines()).toEqual(['1 cup kale'])
+    })
+
+    it('shops for a repeat even when last time left something unbought', async () => {
+      const { addWeekToList, clearCheckedItems } = await load()
+      const a = await recipe('A', [ing('kale', 1, 'cup'), ing('salt', null, null)])
+      const nextWeek = new Date('2026-12-28T00:00:00Z')
+      await plan('A', a)
+      await addWeekToList(WEEK, NOW)
+      await check('kale')
+      await (await load()).createPlanItem({ weekStart: nextWeek, name: 'A', kind: 'recipe', source: 'mangia', recipeId: a })
+      // Bought lines may or may not have been cleared by then.
+      expect(await addWeekToList(nextWeek, NOW)).toBe(1)
+      expect(await lines()).toEqual(['1 cup kale x', 'salt', '1 cup kale'])
+      await check('kale')
+      await clearCheckedItems()
+      const { addRecipeToList, recipesOnList } = await load()
+      expect((await recipesOnList()).size).toBe(0)
+      expect(await addRecipeToList(a)).toBe('added')
+      expect(await lines()).toEqual(['salt', '1 cup kale'])
+    })
+
+    it('adds a week once when two people press at the same moment', async () => {
+      const { addWeekToList, addRecipeToList } = await load()
+      const a = await recipe('A', [ing('kale', 1, 'cup')])
+      await plan('A', a)
+      const counts = await Promise.all([addWeekToList(WEEK, NOW), addWeekToList(WEEK, NOW)])
+      expect(counts.sort()).toEqual([0, 1])
+      const b = await recipe('B', [ing('corn', 1, null)])
+      const results = await Promise.all([addRecipeToList(b), addRecipeToList(b)])
+      expect(results.sort()).toEqual(['added', 'already'])
+      expect(await lines()).toEqual(['1 cup kale', '1 corn'])
+    })
+
+    it('can put back a recipe planned by name, however it was typed', async () => {
+      const { addWeekToList, removeRecipeFromList } = await load()
+      const a = await recipe('Leek Soup', [ing('leek', 1, null)])
+      await plan(' leek  soup', null)
+      await addWeekToList(WEEK, NOW)
+      await removeRecipeFromList(a)
+      expect(await addWeekToList(WEEK, NOW)).toBe(1)
     })
 
     it('can put back a recipe that was taken off', async () => {

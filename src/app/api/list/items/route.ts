@@ -49,7 +49,9 @@ export async function PATCH(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: 'Expected "itemId" and "checked".' }, { status: 400 })
   }
-  await toggleItemChecked(parsed.data.itemId, parsed.data.checked)
+  if (!(await toggleItemChecked(parsed.data.itemId, parsed.data.checked))) {
+    return NextResponse.json({ error: 'That item is no longer on the list.' }, { status: 404 })
+  }
   return NextResponse.json({ ok: true })
 }
 
