@@ -197,6 +197,9 @@ model ShoppingList {
   id        String             @id @default(cuid())
   name      String
   createdAt DateTime           @default(now())
+  /// Monday of the week this list shops for, at UTC midnight. Null for a list
+  /// made from hand-picked recipes, which nothing updates.
+  weekStart DateTime?          @unique
   items     ShoppingListItem[]
 }
 
@@ -210,12 +213,19 @@ model ShoppingListItem {
   manualText   String?
   note         String?
   sortOrder    Int     @default(0)
+  flyerItemId  String?
+  /// "$8.99/lb, 25% off", as text so it outlasts the flyer it came from.
+  saleNote     String?
+  /// Why a line that was checked no longer is. Cleared when it is checked again.
+  changeNote   String?
 
   list       ShoppingList         @relation(fields: [listId], references: [id], onDelete: Cascade)
+  flyerItem  FlyerItem?           @relation(fields: [flyerItemId], references: [id], onDelete: SetNull)
   ingredient Ingredient?          @relation(fields: [ingredientId], references: [id])
   sources    ShoppingItemSource[]
 
   @@index([listId])
+  @@index([flyerItemId])
 }
 
 model ShoppingItemSource {
@@ -352,7 +362,8 @@ model FlyerItem {
   regularPrice Float?
   percentOff   Int?
 
-  flyer Flyer @relation(fields: [flyerId], references: [id], onDelete: Cascade)
+  flyer         Flyer              @relation(fields: [flyerId], references: [id], onDelete: Cascade)
+  shoppingItems ShoppingListItem[]
 
   @@unique([flyerId, externalId])
 }

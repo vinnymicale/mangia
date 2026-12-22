@@ -21,3 +21,26 @@ export async function addStaple(name: string): Promise<PantryStaple> {
 export async function removeStaple(id: string): Promise<void> {
   await db.pantryStaple.delete({ where: { id } })
 }
+
+/** Cupboard things by name, for the many a category does not catch. */
+const KEEPS = /\b(oil|seasoning|dried|salt|pepper flakes)\b/
+
+/**
+ * Oils, salt and dried seasonings the recipes use that are not staples yet,
+ * most used first. Without them as staples, every list asks for olive oil.
+ */
+export async function suggestStaples(limit = 12): Promise<string[]> {
+  const [ingredients, staples] = await Promise.all([
+    db.ingredient.findMany({
+      where: { recipeIngredients: { some: {} } },
+      select: { id: true, name: true, category: true, _count: { select: { recipeIngredients: true } } },
+    }),
+    db.pantryStaple.findMany({ select: { ingredientId: true } }),
+  ])
+  const have = new Set(staples.map((staple) => staple.ingredientId))
+  return ingredients
+    .filter((row) => !have.has(row.id) && (row.category === 'Spices' || KEEPS.test(row.name)))
+    .sort((a, b) => b._count.recipeIngredients - a._count.recipeIngredients || a.name.localeCompare(b.name))
+    .slice(0, limit)
+    .map((row) => row.name)
+}

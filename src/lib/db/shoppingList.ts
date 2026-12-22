@@ -1,5 +1,11 @@
 import { db } from './client'
+import { getFlyerForWeek } from './flyer'
+import { listSales } from './flyerMatch'
 import { resolveIngredient, findUnknownNames } from './ingredients'
+import { listWeekRecipes } from './plan'
+import { formatSale } from '@/lib/flyer/flyer-shared'
+import { calendarDay, startOfWeek } from '@/lib/plan/dates'
+import { formatQuantity } from '@/lib/utils'
 import {
   normalizeUnit,
   areUnitsCompatible,
@@ -46,10 +52,7 @@ export function mergeIngredients(rows: MergeRow[]): MergedItem[] {
 
     const bucket = buckets.find(
       (candidate) =>
-        candidate.ingredientId === row.ingredientId &&
-        (candidate.baseUnit === null || unit === null
-          ? candidate.baseUnit === unit
-          : areUnitsCompatible(candidate.baseUnit, unit)),
+        candidate.ingredientId === row.ingredientId && unitsMerge(candidate.baseUnit, unit),
     )
 
     if (!bucket) {
@@ -79,6 +82,11 @@ export function mergeIngredients(rows: MergeRow[]): MergedItem[] {
   return buckets.map(({ baseUnit: _baseUnit, ...item }) => item)
 }
 
+/** Whether two normalized units add up into one line. */
+function unitsMerge(a: string | null, b: string | null): boolean {
+  return a === null || b === null ? a === b : areUnitsCompatible(a, b)
+}
+
 /**
  * Canonical unit name when the token is known, otherwise the cleaned-up raw
  * token so it stays distinct from both other unknown units and unitless rows.
@@ -104,26 +112,26 @@ function convertQuantity(
   return (quantity * fromFactor) / toFactor
 }
 
-export async function generateShoppingList(
-  recipeIds: string[],
-  opts: { name?: string; excludeStaples?: boolean } = {},
-): Promise<string> {
-  const recipes = await db.recipe.findMany({
-    where: { id: { in: recipeIds } },
-    include: { ingredients: { include: { ingredient: true } } },
-  })
-
-  const staples = opts.excludeStaples
-    ? new Set(
-        (await db.pantryStaple.findMany()).map((s) => s.ingredientId),
-      )
-    : new Set<string>()
+/**
+ * The merged ingredients of some recipes. An id given twice is cooked twice,
+ * so its ingredients count twice.
+ */
+async function mergeRecipes(recipeIds: string[], excludeStaples: boolean): Promise<MergedItem[]> {
+  const [recipes, stapleRows] = await Promise.all([
+    db.recipe.findMany({
+      where: { id: { in: recipeIds } },
+      include: { ingredients: { include: { ingredient: true } } },
+    }),
+    excludeStaples ? db.pantryStaple.findMany() : [],
+  ])
+  const staples = new Set(stapleRows.map((staple) => staple.ingredientId))
 
   const rows: MergeRow[] = []
   for (const recipe of recipes) {
+    const times = recipeIds.filter((id) => id === recipe.id).length
     for (const row of recipe.ingredients) {
       if (staples.has(row.ingredientId)) continue
-      rows.push({
+      const merge: MergeRow = {
         ingredientId: row.ingredientId,
         name: row.ingredient.name,
         category: row.ingredient.category,
@@ -131,30 +139,190 @@ export async function generateShoppingList(
         unit: row.unit,
         recipeId: recipe.id,
         rawText: row.rawText,
-      })
+      }
+      for (let i = 0; i < times; i += 1) rows.push(merge)
     }
   }
+  return mergeIngredients(rows)
+}
 
-  const merged = mergeIngredients(rows)
+/** One merged line as a row to create, with the recipes that wanted it. */
+function toItemData(item: MergedItem, sortOrder: number) {
+  return {
+    ingredientId: item.ingredientId,
+    quantity: item.quantity,
+    unit: item.unit,
+    note: item.rawTexts.join('; '),
+    sortOrder,
+    sources: { create: item.sourceRecipeIds.map((recipeId) => ({ recipeId })) },
+  }
+}
 
+export async function generateShoppingList(
+  recipeIds: string[],
+  opts: { name?: string; excludeStaples?: boolean } = {},
+): Promise<string> {
+  const merged = await mergeRecipes([...new Set(recipeIds)], opts.excludeStaples ?? false)
   const list = await db.shoppingList.create({
     data: {
       name: opts.name ?? `Shopping list ${new Date().toLocaleDateString()}`,
-      items: {
-        create: merged.map((item, index) => ({
-          ingredientId: item.ingredientId,
-          quantity: item.quantity,
-          unit: item.unit,
-          note: item.rawTexts.join('; '),
-          sortOrder: index,
-          sources: {
-            create: item.sourceRecipeIds.map((recipeId) => ({ recipeId })),
-          },
-        })),
-      },
+      items: { create: merged.map(toItemData) },
     },
   })
   return list.id
+}
+
+export interface ExistingLine {
+  id: string
+  ingredientId: string | null
+  quantity: number | null
+  unit: string | null
+  checked: boolean
+  changeNote: string | null
+  /** False for a line the cook typed, which an update never touches. */
+  generated: boolean
+}
+
+export interface LineUpdate {
+  id: string
+  item: MergedItem
+  sortOrder: number
+  checked: boolean
+  changeNote: string | null
+}
+
+export interface ListUpdate {
+  create: { item: MergedItem; sortOrder: number }[]
+  update: LineUpdate[]
+  /** Unchecked, and no recipe needs them any more. */
+  remove: string[]
+  /** Checked, so already bought: kept, though no recipe needs them now. */
+  orphaned: string[]
+}
+
+/** Converted sums pick up float noise, which is not a bigger quantity. */
+const MORE = 1.001
+
+/**
+ * Works out what a week's list needs to match its recipes again, without
+ * losing what has been done to it. A line is the same line when the ingredient
+ * matches and the units add up. A check survives unless more is now needed,
+ * because "bought" was true of the smaller amount only.
+ */
+export function planListUpdate(existing: ExistingLine[], merged: MergedItem[]): ListUpdate {
+  const left = existing.filter((line) => line.generated)
+  const plan: ListUpdate = { create: [], update: [], remove: [], orphaned: [] }
+
+  for (const [sortOrder, item] of merged.entries()) {
+    const index = left.findIndex(
+      (line) => line.ingredientId === item.ingredientId && unitsMerge(line.unit, item.unit),
+    )
+    if (index === -1) {
+      plan.create.push({ item, sortOrder })
+      continue
+    }
+    const [line] = left.splice(index, 1)
+    const before =
+      line.quantity === null ? null : convertQuantity(line.quantity, line.unit, item.unit)
+    const after = item.quantity
+    const more = after !== null && (before === null || after > before * MORE)
+    const less = before !== null && (after === null || after * MORE < before)
+
+    let { changeNote } = line
+    if (more && line.checked) {
+      const was = [formatQuantity(line.quantity), line.unit].filter(Boolean).join(' ')
+      changeNote = was === '' ? 'More needed' : `More needed: you had ${was}`
+    } else if (less) {
+      changeNote = null
+    }
+    plan.update.push({
+      id: line.id, item, sortOrder, checked: line.checked && !more, changeNote,
+    })
+  }
+
+  for (const line of left) (line.checked ? plan.orphaned : plan.remove).push(line.id)
+  return plan
+}
+
+const WEEK_OF = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+/**
+ * Makes the week's shopping list, or brings the one it has up to date with the
+ * week's recipes and the current flyer. Null when the week has no list and no
+ * recipes to make one from.
+ */
+export async function syncWeekList(week: Date, now: Date): Promise<string | null> {
+  const weekStart = startOfWeek(week)
+  const [picks, flyer, existing] = await Promise.all([
+    listWeekRecipes(weekStart),
+    getFlyerForWeek(weekStart, calendarDay(now)),
+    db.shoppingList.findUnique({ where: { weekStart }, include: { items: true } }),
+  ])
+  const recipeIds = picks.flatMap((pick) => pick.recipeId ?? [])
+  if (existing === null && recipeIds.length === 0) return null
+
+  const merged = await mergeRecipes(recipeIds, true)
+  const plan = planListUpdate(
+    (existing?.items ?? []).map((item) => ({
+      ...item,
+      // Every generated line carries its recipes' wording and a typed one never
+      // does. The recipe links will not do: they go when a recipe is deleted.
+      generated: item.note !== null,
+    })),
+    merged,
+  )
+  // With no usable flyer, sales already on the list stay as they were.
+  const sales = flyer && flyer.status !== 'expired' ? (await listSales(flyer)).sales : null
+  const saleOf = (ingredientId: string | null) => {
+    const item = ingredientId === null ? undefined : sales?.get(ingredientId)
+    return { flyerItemId: item?.id ?? null, saleNote: item ? formatSale(item) : null }
+  }
+
+  return db.$transaction(
+    async (tx) => {
+      const listId =
+        existing?.id ??
+        (await tx.shoppingList.create({
+          data: { name: `Week of ${WEEK_OF.format(weekStart)}`, weekStart },
+        })).id
+
+      await tx.shoppingListItem.deleteMany({ where: { id: { in: plan.remove } } })
+      await tx.shoppingItemSource.deleteMany({
+        where: {
+          shoppingListItemId: { in: [...plan.orphaned, ...plan.update.map((line) => line.id)] },
+        },
+      })
+      for (const { id, item, sortOrder, checked, changeNote } of plan.update) {
+        await tx.shoppingListItem.update({
+          where: { id },
+          data: { ...toItemData(item, sortOrder), checked, changeNote },
+        })
+      }
+      for (const { item, sortOrder } of plan.create) {
+        await tx.shoppingListItem.create({ data: { listId, ...toItemData(item, sortOrder) } })
+      }
+
+      if (sales) {
+        const lines = await tx.shoppingListItem.findMany({ where: { listId } })
+        for (const line of lines) {
+          const sale = saleOf(line.ingredientId)
+          if (sale.flyerItemId === line.flyerItemId && sale.saleNote === line.saleNote) continue
+          await tx.shoppingListItem.update({ where: { id: line.id }, data: sale })
+        }
+      }
+      return listId
+    },
+    { timeout: 30_000 },
+  )
+}
+
+/** The id of the list a week already has, if any. */
+export async function getWeekListId(week: Date): Promise<string | null> {
+  const list = await db.shoppingList.findUnique({
+    where: { weekStart: startOfWeek(week) },
+    select: { id: true },
+  })
+  return list?.id ?? null
 }
 
 export async function getShoppingList(id: string) {
@@ -162,7 +330,11 @@ export async function getShoppingList(id: string) {
     where: { id },
     include: {
       items: {
-        include: { ingredient: true, sources: { include: { recipe: true } } },
+        include: {
+          ingredient: true,
+          sources: { include: { recipe: true } },
+          flyerItem: { include: { flyer: { select: { endsOn: true } } } },
+        },
         orderBy: { sortOrder: 'asc' },
       },
     },
@@ -177,7 +349,11 @@ export async function toggleItemChecked(
   itemId: string,
   checked: boolean,
 ): Promise<void> {
-  await db.shoppingListItem.update({ where: { id: itemId }, data: { checked } })
+  await db.shoppingListItem.update({
+    where: { id: itemId },
+    // Checking it off again is the answer to "more needed".
+    data: checked ? { checked, changeNote: null } : { checked },
+  })
 }
 
 export async function addManualItem(

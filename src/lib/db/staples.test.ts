@@ -41,4 +41,21 @@ describe('staples', () => {
     await removeStaple(staple.id)
     expect(await listStaples()).toHaveLength(0)
   })
+
+  it('suggests cupboard things the recipes use, most used first', async () => {
+    const { addStaple, suggestStaples } = await import('./staples')
+    const { createRecipe } = await import('./recipes')
+    const recipe = (title: string, names: string[]) =>
+      createRecipe({
+        title, instructions: '',
+        ingredients: names.map((ingredient) => ({
+          quantity: 1, unit: null, ingredient, note: null, rawText: ingredient, confidence: 'high' as const,
+        })),
+      })
+    await recipe('One', ['salmon', 'taco seasoning', 'olive oil', 'black pepper'])
+    await recipe('Two', ['olive oil', 'salt'])
+    await addStaple('salt')
+    expect(await suggestStaples()).toEqual(['olive oil', 'black pepper', 'taco seasoning'])
+    expect(await suggestStaples(1)).toEqual(['olive oil'])
+  })
 })

@@ -8,6 +8,8 @@ import type { FlyerPairView } from '@/lib/flyer/flyer-shared'
 
 type Answer = 'yes' | 'no' | null
 
+const rows = 'split-rows xl:grid-cols-2'
+
 /**
  * Which products are which ingredients. Questions first, since those are what
  * the cook is here for; then what already counts as on sale, where a wrong
@@ -84,14 +86,14 @@ export default function MatchReview({ pairs }: { pairs: FlyerPairView[] }) {
       )}
 
       {open.length > 0 && (
-        <section className={cn(card, 'py-1.5')} aria-labelledby="match-open">
+        <section className={cn(card, 'overflow-hidden py-1.5')} aria-labelledby="match-open">
           <h2 className="px-6 pt-4 text-[17px] font-semibold" id="match-open">
             Same thing? ({open.length})
           </h2>
           <p className="px-6 pt-1 pb-2 text-[13px] text-(--color-ink-2)">
             Your recipes use the first; the flyer has the second. Each answer is remembered.
           </p>
-          <ul className="divide-y divide-(--color-border)">
+          <ul className={rows}>
             {open.map((pair) =>
               row(pair, [{ label: 'Yes', verdict: 'yes' }, { label: 'No', verdict: 'no' }]),
             )}
@@ -99,7 +101,7 @@ export default function MatchReview({ pairs }: { pairs: FlyerPairView[] }) {
         </section>
       )}
 
-      <section className={cn(card, 'py-1.5')} aria-labelledby="match-sale">
+      <section className={cn(card, 'overflow-hidden py-1.5')} aria-labelledby="match-sale">
         <h2 className="px-6 pt-4 pb-2 text-[17px] font-semibold" id="match-sale">
           On sale for your recipes ({onSale.length})
         </h2>
@@ -108,18 +110,18 @@ export default function MatchReview({ pairs }: { pairs: FlyerPairView[] }) {
             Nothing your recipes use is on sale.
           </p>
         ) : (
-          <ul className="divide-y divide-(--color-border)">
+          <ul className={rows}>
             {onSale.map((pair) => row(pair, [{ label: 'Wrong match', verdict: 'no' }]))}
           </ul>
         )}
       </section>
 
       {answered.length > 0 && (
-        <details className={cn(card, 'py-1.5')}>
+        <details className={cn(card, 'overflow-hidden py-1.5')}>
           <summary className="cursor-pointer px-6 py-3 text-[15px] font-semibold">
             Past answers ({answered.length})
           </summary>
-          <ul className="divide-y divide-(--color-border)">
+          <ul className={rows}>
             {answered.map((pair) =>
               row(
                 pair,

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { button, field } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
@@ -10,7 +10,14 @@ export interface StapleRow {
   name: string
 }
 
-export function StaplesEditor({ initial }: { initial: StapleRow[] }) {
+export function StaplesEditor({
+  initial,
+  suggested = [],
+}: {
+  initial: StapleRow[]
+  /** Oils and seasonings the recipes use that are not staples yet. */
+  suggested?: string[]
+}) {
   const [rows, setRows] = useState(initial)
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
@@ -23,10 +30,16 @@ export function StaplesEditor({ initial }: { initial: StapleRow[] }) {
     return rows.filter((row) => row.name.includes(needle))
   }, [rows, query])
 
+  const offers = suggested.filter((name) => !rows.some((row) => row.name === name))
+
   async function add() {
     const name = draft.trim()
     if (name === '') return
     setDraft('')
+    await addNamed(name)
+  }
+
+  async function addNamed(name: string) {
     const response = await fetch('/api/staples', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -75,6 +88,27 @@ export function StaplesEditor({ initial }: { initial: StapleRow[] }) {
           Add
         </button>
       </div>
+
+      {offers.length > 0 && (
+        <div>
+          <p className="mb-2 text-[13px] text-(--color-ink-2)">Your recipes use these. Always have them?</p>
+          <ul className="flex flex-wrap gap-2">
+            {offers.map((name) => (
+              <li key={name}>
+                <button
+                  type="button"
+                  aria-label={`Add ${name}`}
+                  className={button({ variant: 'secondary', size: 'sm' })}
+                  onClick={() => void addNamed(name)}
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  {name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {rows.length > 8 && (
         <input

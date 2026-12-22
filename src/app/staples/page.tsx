@@ -1,4 +1,4 @@
-import { listStaples } from '@/lib/db/staples'
+import { listStaples, suggestStaples } from '@/lib/db/staples'
 import { listTagsWithCounts } from '@/lib/db/tags'
 import { StaplesEditor } from '@/components/StaplesEditor'
 import { TagsEditor } from '@/components/TagsEditor'
@@ -12,7 +12,11 @@ export const dynamic = 'force-dynamic'
  * rather than by storage: nothing here is about how Mangia is wired up.
  */
 export default async function StaplesPage() {
-  const [staples, tags] = await Promise.all([listStaples(), listTagsWithCounts()])
+  const [staples, suggested, tags] = await Promise.all([
+    listStaples(),
+    suggestStaples(),
+    listTagsWithCounts(),
+  ])
 
   return (
     <div className="grid grid-cols-1 items-start gap-14 xl:grid-cols-2 xl:gap-10">
@@ -20,7 +24,10 @@ export default async function StaplesPage() {
         <PageTitle lede="Things you always have. New shopping lists leave them off by default.">
           Staples
         </PageTitle>
-        <StaplesEditor initial={staples.map(({ id, name }) => ({ id, name }))} />
+        <StaplesEditor
+          initial={staples.map(({ id, name }) => ({ id, name }))}
+          suggested={suggested}
+        />
       </section>
 
       {/* Tags accumulate typos and near-duplicates because they are created

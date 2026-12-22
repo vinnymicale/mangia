@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronUp } from 'lucide-react'
 import { button, card } from '@/components/ui'
@@ -13,13 +14,15 @@ import RemoveButton from '../RemoveButton'
  * the bottom that opens, so the count is in view while scrolling either way.
  */
 export default function YourWeek({
-  name,
+  week,
   target,
+  listId,
   picks,
 }: {
-  /** What the list is called: "Week of Dec 21". */
-  name: string
+  week: string
   target: number
+  /** The list this week already has. */
+  listId: string | null
   picks: WeekRecipe[]
 }) {
   const router = useRouter()
@@ -30,17 +33,15 @@ export default function YourWeek({
   // Typed entries with no recipe behind them are shown, since they are part of
   // the week, but there is nothing to count or shop for.
   const recipes = picks.filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
-  const recipeIds = [...new Set(picks.flatMap((pick) => pick.recipeId ?? []))]
+  // An emptied week can still update the list it has, to take its lines off.
+  const nothingToDo = listId === null && picks.every((pick) => pick.recipeId === null)
+  const action = listId === null ? 'Make shopping list' : 'Update shopping list'
 
   async function makeList() {
     setBusy(true)
     setFailed(false)
     try {
-      const response = await fetch('/api/lists', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ recipeIds, name }),
-      })
+      const response = await fetch(`/api/plan/weeks/${week}/list`, { method: 'POST' })
       if (!response.ok) throw new Error()
       const { id } = (await response.json()) as { id: string }
       router.push(`/lists/${id}`)
@@ -62,7 +63,7 @@ export default function YourWeek({
       <div className="flex items-center gap-3 px-5 py-4">
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-semibold max-lg:hidden">Your week</h2>
-          <p className="tnum text-sm text-(--color-ink-2)" role="status">
+          <p className="tnum text-sm whitespace-nowrap text-(--color-ink-2)" role="status">
             {recipes.length} of {target} picked
           </p>
         </div>
@@ -70,18 +71,18 @@ export default function YourWeek({
           type="button"
           className={cn(button({ variant: 'ghost', size: 'sm' }), 'lg:hidden')}
           aria-expanded={open}
+          aria-label={open ? 'Hide picks' : 'Show picks'}
           onClick={() => setOpen((was) => !was)}
         >
-          {open ? 'Hide' : 'Show'}
           <ChevronUp className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
         <button
           type="button"
           className={cn(button({ size: 'sm' }), 'lg:hidden')}
-          disabled={busy || recipeIds.length === 0}
+          disabled={busy || nothingToDo}
           onClick={() => void makeList()}
         >
-          Make shopping list
+          {action}
         </button>
       </div>
 
@@ -111,11 +112,19 @@ export default function YourWeek({
           <button
             type="button"
             className={cn(button(), 'w-full')}
-            disabled={busy || recipeIds.length === 0}
+            disabled={busy || nothingToDo}
             onClick={() => void makeList()}
           >
-            Make shopping list
+            {action}
           </button>
+          {listId !== null && (
+            <Link
+              className="mt-3 block text-center text-[13px] underline underline-offset-2"
+              href={`/lists/${listId}`}
+            >
+              Open the list as it is
+            </Link>
+          )}
         </div>
       </div>
       {failed && (

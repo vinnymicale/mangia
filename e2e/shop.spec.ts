@@ -20,7 +20,7 @@ function monday(weeksAhead: number): string {
     .slice(0, 10)
 }
 
-async function seed(request: APIRequestContext, title: string, ingredients: string[]) {
+async function seed(request: APIRequestContext, title: string, ingredients: string[], quantity = 1) {
   const response = await request.post('/api/recipes', {
     data: {
       title,
@@ -29,7 +29,7 @@ async function seed(request: APIRequestContext, title: string, ingredients: stri
       prepMinutes: 5,
       cookMinutes: 10,
       ingredients: ingredients.map((ingredient) => ({
-        quantity: 1, unit: 'pound', ingredient, rawText: `1 lb ${ingredient}`,
+        quantity, unit: 'pound', ingredient, rawText: `${quantity} lb ${ingredient}`,
       })),
     },
   })
@@ -102,7 +102,78 @@ test('works on a phone, with the tally always in view', async ({ page, request }
 
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect(week.getByRole('status')).toBeInViewport()
-  await week.getByRole('button', { name: 'Show' }).click()
+  await week.getByRole('button', { name: 'Show picks' }).click()
   await week.getByRole('button', { name: `Remove Phone supper ${id}` }).click()
   await expect(week.getByRole('status')).toHaveText('0 of 8 picked')
+})
+
+test('updates a half-shopped list without losing what was checked', async ({ page, request }) => {
+  const id = Date.now()
+  const staple = `house seasoning ${id}`
+  await seed(request, `First ${id}`, ['pork tenderloin', `kale ${id}`, `rice ${id}`, staple])
+  await seed(request, `Second ${id}`, ['pork tenderloin', `beans ${id}`, staple])
+  await seed(request, `Third ${id}`, [`kale ${id}`, `corn ${id}`], 2)
+  await request.post('/api/staples', { data: { name: staple } })
+  expect((await request.post('/api/flyers/refresh', { data: { payload: currentFlyer() } })).ok()).toBe(true)
+  const week = monday(10)
+
+  const pick = async (title: string) => {
+    await page.getByLabel('Search all recipes').fill(title)
+    await page
+      .getByRole('region', { name: 'All recipes' })
+      .getByRole('button', { name: `Add ${title}` })
+      .click()
+  }
+  const status = page.getByRole('complementary', { name: 'Your week' }).getByRole('status')
+  await page.goto(`/plan/shop?week=${week}`)
+  await pick(`First ${id}`)
+  await expect(status).toHaveText('1 of 8 picked')
+  await pick(`Second ${id}`)
+  await expect(status).toHaveText('2 of 8 picked')
+  await page.getByRole('button', { name: 'Make shopping list' }).last().click()
+  await expect(page).toHaveURL(/\/lists\//)
+  const listUrl = page.url()
+
+  const line = (name: string) => page.getByRole('listitem').filter({ hasText: name })
+  const box = (name: string) => line(name).getByRole('checkbox')
+  // Two recipes' pork on one line, with its price. The staple is left off.
+  await expect(line('pork tenderloin')).toHaveCount(1)
+  await expect(line('pork tenderloin')).toContainText('2 pound')
+  await expect(line('pork tenderloin')).toContainText('$2.69/lb, 18% off')
+  await expect(line(`rice ${id}`)).not.toContainText('% off')
+  await expect(page.getByText(staple)).toHaveCount(0)
+
+  await page.getByRole('button', { name: /^On sale/ }).click()
+  await expect(line(`rice ${id}`)).toHaveCount(0)
+  await expect(line('pork tenderloin')).toBeVisible()
+  await page.getByRole('button', { name: /^On sale/ }).click()
+
+  // Something typed in, then half the list bought.
+  await page.getByLabel('Add an item').fill(`Foil ${id}`)
+  await page.getByLabel('Add an item').press('Enter')
+  await expect(line(`Foil ${id}`)).toBeVisible()
+  for (const name of ['pork tenderloin', `kale ${id}`, `Foil ${id}`]) {
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+    await box(name).click()
+    await saved
+  }
+
+  await page.getByRole('link', { name: 'Change recipes' }).click()
+  await pick(`Third ${id}`)
+  await expect(status).toHaveText('3 of 8 picked')
+  await page.goto(listUrl)
+  await page.getByRole('button', { name: 'Update list' }).click()
+
+  await expect(line(`corn ${id}`)).toBeVisible()
+  await expect(box('pork tenderloin')).toBeChecked()
+  await expect(box(`Foil ${id}`)).toBeChecked()
+  await expect(box(`rice ${id}`)).not.toBeChecked()
+  // More kale than was bought, so it is back on the list, and says why.
+  await expect(box(`kale ${id}`)).not.toBeChecked()
+  await expect(line(`kale ${id}`)).toContainText('3 pound')
+  await expect(line(`kale ${id}`)).toContainText('More needed: you had 1 pound')
+
+  await page.getByRole('button', { name: 'Hide 2 checked' }).click()
+  await expect(line('pork tenderloin')).toHaveCount(0)
+  await expect(line(`corn ${id}`)).toBeVisible()
 })

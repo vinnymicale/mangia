@@ -130,8 +130,8 @@ function saleStrength(sale: Sale): number {
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-function historyOf(recipe: SuggestRecipe, on: Date): { points: number; reason: string } {
-  if (recipe.lastUsed === null) return { points: 0, reason: 'Not cooked yet' }
+function historyOf(recipe: SuggestRecipe, on: Date): { points: number; reason: string | null } {
+  if (recipe.lastUsed === null) return { points: 0, reason: null }
   const { how } = recipe.lastUsed
   // Something cooked after the week began is as recent as it gets.
   const days = Math.max(0, Math.floor((on.getTime() - recipe.lastUsed.on.getTime()) / DAY_MS))
@@ -180,7 +180,7 @@ function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
 
   const history = historyOf(recipe, input.on)
   score += history.points
-  reasons.push(history.reason)
+  if (history.reason !== null) reasons.push(history.reason)
 
   const { protein = null, fiber = null, sugar = null } = recipe.nutrition ?? {}
   const prefers = (preference: DietConfig['prefer'][number]) => input.diet.prefer.includes(preference)
@@ -196,6 +196,9 @@ function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
     score += WEIGHTS.sugar.points
     reasons.push(`${Math.round(sugar)} g sugar`)
   }
+
+  // True of most of a new library, so it is only worth saying when nothing else is.
+  if (reasons.length === 0) reasons.push('Not cooked yet')
 
   return { recipe, protein: main ? proteinFamily(main.name) : null, score, reasons }
 }

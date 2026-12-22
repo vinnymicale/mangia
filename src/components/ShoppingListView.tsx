@@ -13,6 +13,17 @@ export interface ShoppingItemView {
   note: string | null
   category: string | null
   sourceTitles: string[]
+  /** Why a line that was checked no longer is. */
+  changeNote?: string | null
+  sale?: SaleView | null
+}
+
+export interface SaleView {
+  /** "$8.99/lb, 25% off" */
+  note: string
+  /** The product the price is for, and how long it lasts. */
+  detail: string | null
+  ended: boolean
 }
 
 /** Uncategorised items sort last, under a heading of their own. */
@@ -45,14 +56,30 @@ function quantityOf(row: ShoppingItemView): string {
 export function ShoppingListView({
   listId,
   items,
+  keepChecked = false,
 }: {
   listId: string
   items: ShoppingItemView[]
+  /**
+   * Set for a week's list, which can be updated from its recipes. Clearing a
+   * bought line there would forget it was bought, and the next update would put
+   * it back, so checked lines are hidden instead.
+   */
+  keepChecked?: boolean
 }) {
   const [rows, setRows] = useState(items)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
+  const [saleOnly, setSaleOnly] = useState(false)
+  const [hideChecked, setHideChecked] = useState(false)
+
+  const onSale = (row: ShoppingItemView) => row.sale != null && !row.sale.ended
+  const saleCount = rows.filter(onSale).length
+  const visible = rows.filter(
+    // The filter's button goes when nothing is on sale, so it stops applying too.
+    (row) => (!saleOnly || saleCount === 0 || onSale(row)) && !(keepChecked && hideChecked && row.checked),
+  )
 
   const checked = rows.filter((row) => row.checked).length
   const done = rows.length > 0 && checked === rows.length
@@ -87,7 +114,9 @@ export function ShoppingListView({
    */
   async function toggle(id: string, checked: boolean) {
     setRows((current) =>
-      current.map((row) => (row.id === id ? { ...row, checked } : row)),
+      current.map((row) =>
+        row.id === id ? { ...row, checked, changeNote: checked ? null : row.changeNote } : row,
+      ),
     )
     setError(null)
     try {
@@ -132,10 +161,10 @@ export function ShoppingListView({
           is left. The bar is decorative -- the count beside it carries the same
           information as text -- so it is hidden from the accessibility tree. */}
       {rows.length > 0 && (
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div
             aria-hidden
-            className="h-1.5 flex-1 overflow-hidden rounded-full bg-(--color-border)"
+            className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-(--color-border)"
           >
             <div
               className="h-full rounded-full bg-(--color-accent) transition-[width] duration-300"
@@ -145,7 +174,27 @@ export function ShoppingListView({
           <p role="status" className="tnum shrink-0 text-[13px] text-(--color-ink-2)">
             {done ? 'All done' : `${checked} of ${rows.length} in the basket`}
           </p>
-          {checked > 0 && (
+          {saleCount > 0 && (
+            <button
+              type="button"
+              aria-pressed={saleOnly}
+              onClick={() => setSaleOnly((on) => !on)}
+              className={button({ variant: saleOnly ? 'primary' : 'secondary', size: 'sm' })}
+            >
+              On sale ({saleCount})
+            </button>
+          )}
+          {checked > 0 && keepChecked && (
+            <button
+              type="button"
+              aria-pressed={hideChecked}
+              onClick={() => setHideChecked((on) => !on)}
+              className={button({ variant: 'ghost', size: 'sm' })}
+            >
+              {hideChecked ? `Show ${checked} checked` : `Hide ${checked} checked`}
+            </button>
+          )}
+          {checked > 0 && !keepChecked && (
             <button
               type="button"
               onClick={() => void clearChecked()}
@@ -164,6 +213,10 @@ export function ShoppingListView({
         <p className="rounded-[12px] border border-dashed border-(--color-border) px-6 py-8 text-center text-sm text-(--color-ink-2)">
           Nothing left on this list. Add an item below to keep going.
         </p>
+      ) : visible.length === 0 ? (
+        <p className="rounded-[12px] border border-dashed border-(--color-border) px-6 py-8 text-center text-sm text-(--color-ink-2)">
+          Everything {saleOnly ? 'on sale ' : ''}is in the basket.
+        </p>
       ) : (
         /* One card per aisle, so a wide screen shows several side by side
            instead of stretching each row into a checkbox and a lot of nothing. */
@@ -171,7 +224,7 @@ export function ShoppingListView({
           style={{ '--quantity-width': `${quantityWidth}ch` } as React.CSSProperties}
           className="card-columns"
         >
-          {byCategory(rows).map(([category, group]) => (
+          {byCategory(visible).map(([category, group]) => (
             <section
               key={category}
               className={cn(card, 'overflow-hidden py-1.5')}
@@ -205,6 +258,26 @@ export function ShoppingListView({
                           )}
                         >
                           {row.name}
+                          {row.changeNote && (
+                            <span className="block text-[12px] text-(--color-alert)">
+                              {row.changeNote}
+                            </span>
+                          )}
+                          {row.sale && (
+                            <span className="mt-0.5 block text-[12px] text-(--color-ink-2)">
+                              <span
+                                className={cn(
+                                  'mr-1.5 inline-block rounded-[4px] px-1.5 py-px font-semibold',
+                                  row.sale.ended
+                                    ? 'line-through'
+                                    : 'bg-(--color-accent-soft) text-(--color-accent)',
+                                )}
+                              >
+                                {row.sale.note}
+                              </span>
+                              {row.sale.detail}
+                            </span>
+                          )}
                         </span>
                         {/* Why this is on the list -- secondary to the item, so
                             it sits out on the right rather than inline, or on
