@@ -4,6 +4,19 @@
  * there would pull the database layer into the bundle.
  */
 
+/** One recipe ingredient beside one product that is, or may be, the same. */
+export interface FlyerPairView {
+  ingredientId: string
+  ingredient: string
+  externalId: string
+  product: string
+  description: string | null
+  sale: string
+  /** Who said so: the name rules, the cook, or the model. */
+  decidedBy: 'rules' | 'cook' | 'ai'
+  verdict: 'yes' | 'maybe' | 'no'
+}
+
 /** What loading a flyer answers with. */
 export interface FlyerLoadResult {
   id: string

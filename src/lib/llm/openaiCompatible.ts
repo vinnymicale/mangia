@@ -22,6 +22,7 @@ import {
   type FoodMatchItem,
   type UnitWeightItem,
 } from './nutrition'
+import { FLYER_PAIRS_PROMPT, flyerPairsMessage, parseFlyerPairs, type FlyerPair } from './flyer'
 import type { Nutrients } from '@/lib/nutrition/types'
 
 function stripFences(text: string): string {
@@ -153,5 +154,10 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   async estimateNutrition(name: string): Promise<Nutrients> {
     return parseNutrition(await this.generate(ESTIMATE_NUTRITION_PROMPT, name))
+  }
+
+  async judgeFlyerPairs(pairs: FlyerPair[]): Promise<(boolean | null)[]> {
+    if (pairs.length === 0) return []
+    return parseFlyerPairs(await this.generate(FLYER_PAIRS_PROMPT, flyerPairsMessage(pairs)), pairs)
   }
 }

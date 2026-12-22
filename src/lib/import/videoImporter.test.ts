@@ -35,6 +35,7 @@ function fakeProvider(overrides: Partial<LlmProvider> = {}): LlmProvider {
     matchFoods: vi.fn(),
     estimateUnitWeights: vi.fn(),
     estimateNutrition: vi.fn(),
+    judgeFlyerPairs: vi.fn(),
     ...overrides,
   }
 }

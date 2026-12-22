@@ -25,6 +25,9 @@ const post = (body?: unknown) =>
     method: 'POST', body: body === undefined ? undefined : JSON.stringify(body),
   }))
 
+// What the model does with a flyer is judge.test.ts's subject.
+vi.mock('@/lib/flyer/judge', () => ({ judgeMaybes: async () => 0 }))
+
 describe('POST /api/flyers/refresh', () => {
   it('downloads the flyer when nothing is sent', async () => {
     guardedFetch.mockResolvedValue(Response.json(fixture))

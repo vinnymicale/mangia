@@ -97,6 +97,7 @@ model Ingredient {
   shoppingItems     ShoppingListItem[]
   pantryStaple      PantryStaple?
   nutrition         IngredientNutrition?
+  flyerMatches      FlyerMatch[]
   unitWeights       IngredientUnitWeight[]
 
   @@index([name])
@@ -354,4 +355,24 @@ model FlyerItem {
   flyer Flyer @relation(fields: [flyerId], references: [id], onDelete: Cascade)
 
   @@unique([flyerId, externalId])
+}
+
+/**
+ * A settled answer to "is this product what the recipe means?". Keyed by the
+ * store's product id rather than a FlyerItem, so it outlives the flyer it was
+ * asked about and answers the same question next time.
+ */
+model FlyerMatch {
+  id           String @id @default(cuid())
+  store        String
+  externalId   String
+  ingredientId String
+  /// yes | no.
+  verdict      String
+  /// cook | ai. The cook's answer is never replaced by the model's.
+  decidedBy    String
+
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([store, externalId, ingredientId])
 }

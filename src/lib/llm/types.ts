@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ParsedIngredient } from '@/lib/parsing/types'
 import { NutrientsSchema, type Nutrients } from '@/lib/nutrition/types'
 import type { FoodMatchItem, UnitWeightItem } from './nutrition'
+import type { FlyerPair } from './flyer'
 
 export const DraftIngredientSchema = z.object({
   quantity: z.number().nullable().default(null),
@@ -70,6 +71,11 @@ export interface LlmProvider {
   estimateUnitWeights(items: UnitWeightItem[]): Promise<(number | null)[]>
   /** A per-100 g estimate to pre-fill the manual form; never stored unsaved. */
   estimateNutrition(name: string): Promise<Nutrients>
+  /**
+   * Whether each store product is what the ingredient means, or null when the
+   * model is not sure. One call covers a whole flyer.
+   */
+  judgeFlyerPairs(pairs: FlyerPair[]): Promise<(boolean | null)[]>
 }
 
 export const EXTRACT_RECIPE_PROMPT = `You extract structured recipes from text.

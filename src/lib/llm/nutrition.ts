@@ -62,7 +62,7 @@ function stripFences(text: string): string {
 }
 
 /** Reads `{[key]: [...]}`, or a bare array from a model that ignored the wrapper. */
-function readList(raw: string, key: string, length: number): unknown[] {
+export function readList(raw: string, key: string, length: number): unknown[] {
   const payload = JSON.parse(stripFences(raw))
   const list = Array.isArray(payload) ? payload : payload?.[key]
   if (!Array.isArray(list) || list.length !== length) {

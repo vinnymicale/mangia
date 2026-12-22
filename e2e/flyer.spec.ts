@@ -23,3 +23,29 @@ test('falls back to pasting the flyer when it cannot be downloaded', async ({ pa
     seafood.getByRole('listitem').filter({ hasText: 'Norwegian Salmon' }),
   ).toContainText('$8.99/lb, 25% off')
 })
+
+test('asks about an uncertain match and remembers the answer', async ({ page, request }) => {
+  await request.post('/api/recipes', {
+    data: {
+      title: `Roast cauliflower ${Date.now()}`,
+      instructions: 'Roast.',
+      ingredients: [{ quantity: 1, unit: null, ingredient: 'cauliflower florets', rawText: 'cauliflower florets' }],
+    },
+  })
+  await request.post('/api/flyers/refresh', { data: { payload: JSON.parse(fixture) } })
+
+  await page.goto('/flyer')
+  const pair = 'cauliflower florets, Snow White Cauliflower'
+  await page.getByRole('button', { name: `Yes: ${pair}` }).click()
+  await expect(page.getByRole('button', { name: `Wrong match: ${pair}` })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Yes: ${pair}` })).toHaveCount(0)
+
+  // Loading the flyer again does not bring the question back.
+  await request.post('/api/flyers/refresh', { data: { payload: JSON.parse(fixture) } })
+  await page.reload()
+  await expect(page.getByRole('button', { name: `Yes: ${pair}` })).toHaveCount(0)
+
+  await page.getByText(/Past answers/).click()
+  await page.getByRole('button', { name: `Undo: ${pair}` }).click()
+  await expect(page.getByRole('button', { name: `Yes: ${pair}` })).toBeVisible()
+})

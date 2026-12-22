@@ -1,10 +1,12 @@
 import { BackLink, PageTitle, card } from '@/components/ui'
 import { flyerUrl } from '@/lib/config'
 import { getLatestFlyer } from '@/lib/db/flyer'
+import { listFlyerPairings } from '@/lib/db/flyerMatch'
 import { formatFlyerDates, formatSale } from '@/lib/flyer/flyer-shared'
 import { calendarDay } from '@/lib/plan/dates'
 import { cn } from '@/lib/utils'
 import LoadFlyer from './LoadFlyer'
+import MatchReview from './MatchReview'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +23,15 @@ function byDepartment(items: Item[]): [string, Item[]][] {
 
 export default async function FlyerPage() {
   const flyer = await getLatestFlyer()
+  const pairs = flyer
+    ? (await listFlyerPairings(flyer)).map(({ item, ...pair }) => ({
+        ...pair,
+        externalId: item.externalId,
+        product: item.name,
+        description: item.description,
+        sale: formatSale(item),
+      }))
+    : []
   const expired = flyer !== null && flyer.endsOn < calendarDay(new Date())
 
   return (
@@ -44,6 +55,8 @@ export default async function FlyerPage() {
         )}
         <LoadFlyer url={flyerUrl()} />
       </div>
+
+      {flyer && pairs.length > 0 && <MatchReview pairs={pairs} />}
 
       {flyer && (
         <div className="card-columns">

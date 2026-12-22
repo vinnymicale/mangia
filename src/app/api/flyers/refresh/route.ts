@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { flyerUrl } from '@/lib/config'
 import { saveFlyer } from '@/lib/db/flyer'
+import { judgeMaybes } from '@/lib/flyer/judge'
 import { FlyerFormatError, parseFlyer } from '@/lib/flyer/parse'
 import { guardedFetch } from '@/lib/import/fetchGuard'
 
@@ -46,7 +47,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    return NextResponse.json(await saveFlyer(parseFlyer(payload)))
+    const result = await saveFlyer(parseFlyer(payload))
+    return NextResponse.json({ ...result, judged: await judgeMaybes() })
   } catch (error) {
     if (!(error instanceof FlyerFormatError)) throw error
     return NextResponse.json({ error: error.message }, { status: 422 })

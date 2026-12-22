@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { db } from './client'
 import { createRecipe } from './recipes'
 import { setRecipePhoto, isPhotoMimeType } from './photos'
@@ -71,10 +72,23 @@ export interface ExportedIngredientNutrition {
   unitWeights: UnitWeight[]
 }
 
+/**
+ * An answer about a store product, keyed by ingredient name. The flyers
+ * themselves are not exported: they can be downloaded again, answers cannot.
+ */
+export interface ExportedFlyerMatch {
+  store: string
+  externalId: string
+  ingredient: string
+  verdict: string
+  decidedBy: string
+}
+
 export interface ExportDocument {
   mangia: { version: number; exportedAt?: string }
   recipes: ExportedRecipe[]
   ingredients?: ExportedIngredientNutrition[]
+  flyerMatches?: ExportedFlyerMatch[]
 }
 
 /** A single-recipe export is the same document with exactly one recipe in it. */
@@ -150,6 +164,16 @@ async function exportIngredientNutrition(): Promise<ExportedIngredientNutrition[
   }))
 }
 
+async function exportFlyerMatches(): Promise<ExportedFlyerMatch[]> {
+  const rows = await db.flyerMatch.findMany({
+    include: { ingredient: { select: { name: true } } },
+    orderBy: [{ store: 'asc' }, { externalId: 'asc' }],
+  })
+  return rows.map(({ store, externalId, ingredient, verdict, decidedBy }) => ({
+    store, externalId, ingredient: ingredient.name, verdict, decidedBy,
+  }))
+}
+
 /** One recipe, in the same envelope as a full archive so both import alike. */
 export async function exportRecipe(id: string): Promise<SingleRecipeDocument | null> {
   const row = await db.recipe.findUnique({ where: { id }, include: RECIPE_INCLUDE })
@@ -173,6 +197,7 @@ export async function exportAll(): Promise<ExportDocument> {
     mangia: { version: EXPORT_VERSION, exportedAt: new Date().toISOString() },
     recipes: rows.map(serialize),
     ingredients: await exportIngredientNutrition(),
+    flyerMatches: await exportFlyerMatches(),
   }
 }
 
@@ -298,8 +323,34 @@ export async function importRecipeDocument(doc: ExportDocument): Promise<ImportR
   }
 
   if (Array.isArray(doc.ingredients)) await importIngredientNutrition(doc.ingredients)
+  if (Array.isArray(doc.flyerMatches)) await importFlyerMatches(doc.flyerMatches)
 
   return { imported: ids.length, skipped, ids }
+}
+
+const FlyerMatchSchema = z.object({
+  store: z.string().min(1),
+  externalId: z.string().min(1),
+  ingredient: z.string().trim().min(1),
+  verdict: z.enum(['yes', 'no']),
+  decidedBy: z.enum(['cook', 'ai']),
+})
+
+/** Restores saved answers, filling gaps only, as nutrition does. */
+async function importFlyerMatches(entries: unknown[]): Promise<void> {
+  const valid = entries.flatMap((entry) => {
+    const parsed = FlyerMatchSchema.safeParse(entry)
+    return parsed.success ? [parsed.data] : []
+  })
+  const resolved = await resolveIngredientsIn(db, valid.map((entry) => entry.ingredient))
+  for (const { store, externalId, ingredient, verdict, decidedBy } of valid) {
+    const ingredientId = resolved.get(normalizeIngredientName(ingredient))!.id
+    await db.flyerMatch.upsert({
+      where: { store_externalId_ingredientId: { store, externalId, ingredientId } },
+      create: { store, externalId, ingredientId, verdict, decidedBy },
+      update: {},
+    })
+  }
 }
 
 function isSource(value: unknown): value is NutritionSource {

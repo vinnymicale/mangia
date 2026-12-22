@@ -87,7 +87,7 @@ describe('POST /api/clean-ingredients', () => {
     vi.mocked(getProvider).mockResolvedValue({
       name: 'test', extractRecipe: vi.fn(), parseIngredientLines,
       extractRecipeFromImage: vi.fn(), extractRecipeFromVideo: vi.fn(),
-      matchFoods: vi.fn(), estimateUnitWeights: vi.fn(), estimateNutrition: vi.fn(),
+      matchFoods: vi.fn(), estimateUnitWeights: vi.fn(), estimateNutrition: vi.fn(), judgeFlyerPairs: vi.fn(),
     })
 
     const response = await cleanRoute(
@@ -114,6 +114,7 @@ describe('POST /api/clean-ingredients', () => {
       matchFoods: vi.fn(),
       estimateUnitWeights: vi.fn(),
       estimateNutrition: vi.fn(),
+      judgeFlyerPairs: vi.fn(),
     })
     const response = await cleanRoute(
       post('http://x/api/clean-ingredients', { lines: ['a glug of oil'] }),

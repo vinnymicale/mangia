@@ -30,6 +30,7 @@ function fakeProvider(draft: RecipeDraft): LlmProvider {
     matchFoods: vi.fn(),
     estimateUnitWeights: vi.fn(),
     estimateNutrition: vi.fn(),
+    judgeFlyerPairs: vi.fn(),
   }
 }
 
