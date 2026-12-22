@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { SETTING_KEYS, PROVIDERS, type SettingKey, type ProviderKind } from './config-shared'
+import {
+  DIET_PREFERENCES, MAX_RECIPES_PER_WEEK, SETTING_KEYS, PROVIDERS, parseList,
+  type DietPreference, type SettingKey, type ProviderKind,
+} from './config-shared'
 import { getSettings, setSetting, clearSetting } from './db/settings'
 
 /**
@@ -59,6 +62,7 @@ const MODEL_DEFAULTS: Record<ProviderKind, string> = {
 
 const DEFAULT_INTERVAL_HOURS = 24
 const DEFAULT_KEEP_COUNT = 14
+const DEFAULT_RECIPES_PER_WEEK = 8
 
 /** The character the mask is built from, and the tell that a value is a mask. */
 const MASK_CHAR = '•'
@@ -97,6 +101,17 @@ export interface ResolvedConfig {
     apiKey: string | null
     baseUrl: string
   }
+  plan: { recipesPerWeek: number }
+  /** All empty until the cook says otherwise: nothing is hidden by default. */
+  diet: DietConfig
+}
+
+export interface DietConfig {
+  /** Tags a recipe must have to be suggested. */
+  required: string[]
+  /** Words that must not appear in any ingredient's name. */
+  avoid: string[]
+  prefer: DietPreference[]
 }
 
 export interface MaskedValue {
@@ -123,6 +138,8 @@ export interface DescribedConfig {
   usda: {
     apiKey: MaskedValue
   }
+  plan: ResolvedConfig['plan']
+  diet: DietConfig
 }
 
 /** Reads every key once, applying the row -> env -> unset order. */
@@ -142,6 +159,10 @@ async function readAll(): Promise<Record<SettingKey, Resolved>> {
       : { value: null, source: 'unset' }
   }
   return out
+}
+
+function isPreference(value: string): value is DietPreference {
+  return (DIET_PREFERENCES as readonly string[]).includes(value)
 }
 
 function isProvider(value: string): value is ProviderKind {
@@ -226,6 +247,16 @@ export async function resolveConfig(): Promise<ResolvedConfig> {
       apiKey: all['usda.apiKey'].value,
       baseUrl: process.env.USDA_BASE_URL?.trim() || USDA_BASE_URL,
     },
+    plan: {
+      recipesPerWeek: Math.floor(
+        positiveNumber(all['plan.recipesPerWeek'], DEFAULT_RECIPES_PER_WEEK),
+      ),
+    },
+    diet: {
+      required: parseList(all['diet.required'].value),
+      avoid: parseList(all['diet.avoid'].value),
+      prefer: parseList(all['diet.prefer'].value).filter(isPreference),
+    },
   }
 }
 
@@ -300,6 +331,8 @@ export async function describeConfig(): Promise<DescribedConfig> {
           ? { set: false, mask: null, source: 'unset' }
           : { set: true, mask: maskOf(usdaKey.value), source: usdaKey.source },
     },
+    plan: config.plan,
+    diet: config.diet,
   }
 }
 
@@ -333,6 +366,16 @@ export async function applySettings(update: SettingUpdate): Promise<void> {
     if (key === 'drive.credentials') {
       const parsed = parseServiceAccount(value)
       if ('problem' in parsed) throw new Error(parsed.problem)
+    }
+    if (key === 'plan.recipesPerWeek') {
+      const parsed = Number(value)
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_RECIPES_PER_WEEK) {
+        throw new Error(`Recipes per week must be a whole number from 1 to ${MAX_RECIPES_PER_WEEK}.`)
+      }
+    }
+    if (key === 'diet.prefer') {
+      const unknown = parseList(value).find((part) => !isPreference(part))
+      if (unknown !== undefined) throw new Error(`Unknown preference: ${unknown}`)
     }
     if (key === 'drive.intervalHours' || key === 'drive.keepCount') {
       const parsed = Number(value)

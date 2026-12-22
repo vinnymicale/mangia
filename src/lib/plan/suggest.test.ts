@@ -1,0 +1,126 @@
+import { describe, it, expect } from 'vitest'
+import { dietProblem, suggestRecipes, type Sale, type SuggestInput, type SuggestRecipe } from './suggest'
+
+const ON = new Date('2026-12-21T00:00:00Z')
+const daysAgo = (days: number) => new Date(ON.getTime() - days * 86_400_000)
+
+const MEAT = 'Meat & Seafood'
+function recipe(title: string, ingredients: string[], patch: Partial<SuggestRecipe> = {}): SuggestRecipe {
+  return {
+    id: title, title, tags: ['gluten-free', 'dairy-free'], nutrition: null, lastUsed: null,
+    ingredients: ingredients.map((name) => ({
+      id: name, name, category: /chicken|salmon|steak|pork/.test(name) ? MEAT : null,
+    })),
+    ...patch,
+  }
+}
+function run(recipes: SuggestRecipe[], patch: Partial<SuggestInput> = {}) {
+  return suggestRecipes({
+    recipes, sales: new Map(), stapleIds: new Set(), pickedIds: new Set(),
+    diet: { required: [], avoid: [], prefer: [] }, on: ON, limit: 20, ...patch,
+  })
+}
+const sale = (percentOff: number | null): Sale => ({ percentOff, text: '$1.00' })
+const titles = (result: ReturnType<typeof run>) => result.suggestions.map((s) => s.title)
+const scoreOf = (r: SuggestRecipe, patch: Partial<SuggestInput> = {}) => run([r], patch).suggestions[0].score
+
+describe('sales', () => {
+  it('puts recipes whose main protein is on sale first, and says why', () => {
+    const result = run(
+      [recipe('A salmon', ['salmon fillets']), recipe('Z chicken', ['chicken breast'])],
+      { sales: new Map([['chicken breast', { percentOff: 25, text: '$2.99/lb, 25% off' }]]) },
+    )
+    expect(titles(result)).toEqual(['Z chicken', 'A salmon'])
+    expect(result.suggestions[0].reasons).toContain('Chicken breast $2.99/lb, 25% off')
+  })
+
+  it.each([[25, 20], [50, 40], [75, 40], [null, 8]])('scores a protein at %s%% off as %s', (off, points) => {
+    expect(scoreOf(recipe('x', ['chicken breast']), { sales: new Map([['chicken breast', sale(off)]]) })).toBe(points)
+  })
+
+  it('caps everything else', () => {
+    const names = ['kale', 'lime', 'corn', 'rice', 'dill']
+    const sales = new Map(names.map((n) => [n, sale(50)]))
+    expect(scoreOf(recipe('x', names.slice(0, 1)), { sales })).toBe(8)
+    expect(scoreOf(recipe('x', names), { sales })).toBe(24)
+  })
+
+  it('ignores staples and counts a repeated ingredient once', () => {
+    const sales = new Map([['olive oil', sale(50)], ['lime', sale(50)]])
+    expect(scoreOf(recipe('x', ['olive oil', 'lime', 'lime']), { sales, stapleIds: new Set(['olive oil']) })).toBe(8)
+  })
+
+  it('takes beans as the protein when there is no meat, but not green beans', () => {
+    const sales = new Map([['canned black beans', sale(50)], ['green beans', sale(50)]])
+    expect(scoreOf(recipe('x', ['green beans', 'canned black beans']), { sales })).toBe(48)
+  })
+})
+
+describe('diet', () => {
+  const diet = { required: ['gluten-free', 'dairy-free'], avoid: ['coconut', 'egg'], prefer: [] }
+
+  it('hides a recipe without a required tag, and says so', () => {
+    const result = run([recipe('ok', ['kale']), recipe('cheesy', ['kale'], { tags: ['Gluten Free'] })], { diet })
+    expect(titles(result)).toEqual(['ok'])
+    expect(result.hidden).toEqual([{ id: 'cheesy', title: 'cheesy', reason: 'Not tagged dairy-free' }])
+  })
+
+  it('hides an avoided ingredient by whole word', () => {
+    expect(dietProblem(recipe('x', ['coconut milk']), diet)).toBe('Contains coconut milk')
+    expect(dietProblem(recipe('x', ['eggs']), diet)).toBe('Contains eggs')
+    expect(dietProblem(recipe('x', ['eggplant']), diet)).toBeNull()
+  })
+})
+
+describe('nutrition', () => {
+  const rich = recipe('x', ['kale'], { nutrition: { protein: 35, fiber: 9, sugar: 20 } })
+
+  it('scores only what is preferred', () => {
+    expect(scoreOf(rich)).toBe(0)
+    expect(scoreOf(rich, { diet: { required: [], avoid: [], prefer: ['high-protein', 'high-fiber'] } })).toBe(10)
+    expect(scoreOf(rich, { diet: { required: [], avoid: [], prefer: ['low-sugar'] } })).toBe(-4)
+  })
+
+  it('skips what is missing', () => {
+    const blank = recipe('x', ['kale'], { nutrition: { protein: null, fiber: null, sugar: null } })
+    expect(scoreOf(blank, { diet: { required: [], avoid: [], prefer: ['high-protein', 'low-sugar'] } })).toBe(0)
+  })
+})
+
+describe('history and spread', () => {
+  it.each([[0, -25], [14, -25], [15, -10], [28, -10], [29, 0]])('used %s days ago scores %s', (days, points) => {
+    expect(scoreOf(recipe('x', ['kale'], { lastUsed: { on: daysAgo(days), how: 'cooked' } }))).toBe(points)
+  })
+
+  it('works with no flyer at all', () => {
+    const result = run([
+      recipe('recent', ['kale'], { lastUsed: { on: daysAgo(3), how: 'planned' } }),
+      recipe('old', ['kale'], { lastUsed: { on: daysAgo(36), how: 'cooked' } }),
+    ])
+    expect(titles(result)).toEqual(['old', 'recent'])
+    expect(result.suggestions.map((s) => s.reasons)).toEqual([['Not cooked in 5 weeks'], ['Planned 3 days earlier']])
+  })
+
+  it('spreads the proteins, counting breasts and thighs as one', () => {
+    const recipes = [
+      recipe('c1', ['chicken breast']), recipe('c2', ['chicken thighs']), recipe('c3', ['chicken breast']),
+      recipe('s1', ['salmon fillets']),
+    ]
+    const sales = new Map([['chicken breast', sale(12)], ['chicken thighs', sale(12)]])
+    expect(titles(run(recipes, { sales }))).toEqual(['c1', 's1', 'c2', 'c3'])
+  })
+
+  it('counts what is already picked, and does not suggest it again', () => {
+    const recipes = [recipe('c1', ['chicken breast']), recipe('c2', ['chicken breast']), recipe('s1', ['salmon fillets'])]
+    expect(titles(run(recipes, { pickedIds: new Set(['c1']) }))).toEqual(['s1', 'c2'])
+  })
+
+  it('breaks ties by least recently used, then title', () => {
+    const recipes = [
+      recipe('b', ['kale']), recipe('a', ['kale']),
+      recipe('used', ['kale'], { lastUsed: { on: daysAgo(90), how: 'cooked' } }),
+    ]
+    expect(titles(run(recipes))).toEqual(['a', 'b', 'used'])
+    expect(titles(run(recipes, { limit: 1 }))).toEqual(['a'])
+  })
+})

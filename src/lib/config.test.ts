@@ -246,3 +246,32 @@ describe('applySettings', () => {
     ).rejects.toThrow(/service account key/i)
   })
 })
+
+describe('planning and diet', () => {
+  it('starts with a count and no diet at all', async () => {
+    const { resolveConfig } = await import('./config')
+    const config = await resolveConfig()
+    expect(config.plan.recipesPerWeek).toBe(8)
+    expect(config.diet).toEqual({ required: [], avoid: [], prefer: [] })
+  })
+
+  it('reads lists however they were typed', async () => {
+    const { applySettings, describeConfig } = await import('./config')
+    await applySettings({
+      'plan.recipesPerWeek': '5',
+      'diet.required': ' Gluten-Free, dairy-free,,gluten-free ',
+      'diet.prefer': 'low-sugar',
+    })
+    const config = await describeConfig()
+    expect(config.plan.recipesPerWeek).toBe(5)
+    expect(config.diet).toEqual({ required: ['gluten-free', 'dairy-free'], avoid: [], prefer: ['low-sugar'] })
+  })
+
+  it.each([
+    ['plan.recipesPerWeek', '0'], ['plan.recipesPerWeek', '2.5'], ['plan.recipesPerWeek', '99'],
+    ['diet.prefer', 'high-fun'],
+  ])('rejects %s = %s', async (key, value) => {
+    const { applySettings } = await import('./config')
+    await expect(applySettings({ [key]: value })).rejects.toThrow()
+  })
+})

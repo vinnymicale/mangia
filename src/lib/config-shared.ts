@@ -19,6 +19,10 @@ export const SETTING_KEYS = [
   'drive.intervalHours',
   'drive.keepCount',
   'usda.apiKey',
+  'plan.recipesPerWeek',
+  'diet.required',
+  'diet.avoid',
+  'diet.prefer',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
@@ -26,3 +30,16 @@ export type SettingKey = (typeof SETTING_KEYS)[number]
 export const PROVIDERS = ['gemini', 'openai-compatible'] as const
 
 export type ProviderKind = (typeof PROVIDERS)[number]
+
+/** Preferences the suggestions know how to score. They rank, and never hide. */
+export const DIET_PREFERENCES = ['high-protein', 'high-fiber', 'low-sugar'] as const
+
+export type DietPreference = (typeof DIET_PREFERENCES)[number]
+
+export const MAX_RECIPES_PER_WEEK = 21
+
+/** A comma-separated setting as a clean list: lowercased, no blanks or repeats. */
+export function parseList(value: string | null): string[] {
+  const parts = (value ?? '').split(',').map((part) => part.trim().toLowerCase().replace(/\s+/g, ' '))
+  return [...new Set(parts.filter((part) => part !== ''))]
+}

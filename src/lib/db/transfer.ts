@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { db } from './client'
+import { applySettings, type SettingKey } from '@/lib/config'
+import { getSettings } from './settings'
 import { createRecipe } from './recipes'
 import { setRecipePhoto, isPhotoMimeType } from './photos'
 import { resolveIngredientsIn, normalizeIngredientName } from './ingredients'
@@ -89,6 +91,8 @@ export interface ExportDocument {
   recipes: ExportedRecipe[]
   ingredients?: ExportedIngredientNutrition[]
   flyerMatches?: ExportedFlyerMatch[]
+  /** Planning and diet settings only. Keys and credentials never leave. */
+  settings?: Record<string, string>
 }
 
 /** A single-recipe export is the same document with exactly one recipe in it. */
@@ -164,6 +168,11 @@ async function exportIngredientNutrition(): Promise<ExportedIngredientNutrition[
   }))
 }
 
+/** Listed by hand, so a secret added later is left out unless someone puts it here. */
+const EXPORTED_SETTINGS: SettingKey[] = [
+  'plan.recipesPerWeek', 'diet.required', 'diet.avoid', 'diet.prefer',
+]
+
 async function exportFlyerMatches(): Promise<ExportedFlyerMatch[]> {
   const rows = await db.flyerMatch.findMany({
     include: { ingredient: { select: { name: true } } },
@@ -198,6 +207,7 @@ export async function exportAll(): Promise<ExportDocument> {
     recipes: rows.map(serialize),
     ingredients: await exportIngredientNutrition(),
     flyerMatches: await exportFlyerMatches(),
+    settings: await getSettings(EXPORTED_SETTINGS),
   }
 }
 
@@ -324,8 +334,19 @@ export async function importRecipeDocument(doc: ExportDocument): Promise<ImportR
 
   if (Array.isArray(doc.ingredients)) await importIngredientNutrition(doc.ingredients)
   if (Array.isArray(doc.flyerMatches)) await importFlyerMatches(doc.flyerMatches)
+  if (doc.settings !== null && typeof doc.settings === 'object') await importSettings(doc.settings)
 
   return { imported: ids.length, skipped, ids }
+}
+
+/** Fills in planning settings this install has not set. A bad value is dropped. */
+async function importSettings(entries: Record<string, unknown>): Promise<void> {
+  const existing = await getSettings(EXPORTED_SETTINGS)
+  for (const key of EXPORTED_SETTINGS) {
+    const value = entries[key]
+    if (typeof value !== 'string' || key in existing) continue
+    await applySettings({ [key]: value }).catch(() => undefined)
+  }
 }
 
 const FlyerMatchSchema = z.object({

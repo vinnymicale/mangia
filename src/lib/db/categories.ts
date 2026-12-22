@@ -42,8 +42,8 @@ const KEYWORDS: Record<Category, string[]> = {
     'thyme', 'tomato', 'turnip', 'watermelon', 'zucchini',
   ],
   'Meat & Seafood': [
-    'anchovy', 'bacon', 'beef', 'brisket', 'chicken', 'chorizo', 'clam', 'cod',
-    'crab', 'duck', 'ground beef', 'ground pork', 'ground turkey', 'ham',
+    'anchovy', 'bacon', 'beef', 'bison', 'brisket', 'chicken', 'chorizo', 'clam', 'cod',
+    'crab', 'duck', 'filet mignon', 'ground beef', 'ground pork', 'ground turkey', 'ham',
     'halibut', 'lamb', 'lobster', 'meatball', 'mussel', 'oyster', 'pancetta',
     'pepperoni', 'pork', 'prawn', 'prosciutto', 'salami', 'salmon', 'sardine',
     'sausage', 'scallop', 'shrimp', 'snapper', 'steak', 'tilapia', 'trout',

@@ -3,6 +3,7 @@ import { lastBackupRun } from '@/lib/backup/scheduler'
 import { listMembers } from '@/lib/db/household'
 import { AiSettingsPanel } from '@/components/settings/AiSettingsPanel'
 import { HouseholdSettingsPanel } from '@/components/settings/HouseholdSettingsPanel'
+import { DietSettingsPanel } from '@/components/settings/DietSettingsPanel'
 import { BackupSettingsPanel } from '@/components/settings/BackupSettingsPanel'
 import { NutritionSettingsPanel } from '@/components/settings/NutritionSettingsPanel'
 import { PageTitle } from '@/components/ui'
@@ -28,6 +29,7 @@ export default async function SettingsPage() {
 
       <div className="card-columns mt-8">
         <HouseholdSettingsPanel initial={members} />
+        <DietSettingsPanel initial={{ plan: config.plan, diet: config.diet }} />
         <AiSettingsPanel initial={config.llm} />
         <NutritionSettingsPanel initial={config.usda} />
         <BackupSettingsPanel initial={config.drive} initialRun={lastBackupRun()} />

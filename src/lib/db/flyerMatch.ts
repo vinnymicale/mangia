@@ -52,6 +52,28 @@ export async function listFlyerPairings(
   return pairings
 }
 
+/** Deeper discount first, then the lower price. An unstated discount is last. */
+function betterSale(a: FlyerItem, b: FlyerItem): number {
+  return (
+    (b.percentOff ?? 0) - (a.percentOff ?? 0) ||
+    (a.salePrice ?? Infinity) - (b.salePrice ?? Infinity)
+  )
+}
+
+/** The best certain sale on each ingredient. A maybe is not a sale. */
+export async function listSales(
+  flyer: { store: string; items: FlyerItem[] },
+): Promise<{ sales: Map<string, FlyerItem>; open: number }> {
+  const pairings = await listFlyerPairings(flyer)
+  const sales = new Map<string, FlyerItem>()
+  for (const { ingredientId, item, verdict } of pairings) {
+    if (verdict !== 'yes') continue
+    const current = sales.get(ingredientId)
+    if (!current || betterSale(item, current) < 0) sales.set(ingredientId, item)
+  }
+  return { sales, open: pairings.filter((pair) => pair.verdict === 'maybe').length }
+}
+
 export interface PairKey {
   externalId: string
   ingredientId: string

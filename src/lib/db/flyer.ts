@@ -1,5 +1,6 @@
 import { db } from './client'
 import type { ParsedFlyer, ParsedFlyerItem } from '@/lib/flyer/parse'
+import { flyerStatus, pickFlyer } from '@/lib/flyer/pick'
 import type { FlyerLoadResult } from '@/lib/flyer/flyer-shared'
 
 /**
@@ -82,6 +83,18 @@ export async function saveFlyer(parsed: ParsedFlyer, store = MARKET_BASKET): Pro
   )
 
   return { id, title, items: parsed.items.length, skipped: parsed.skipped }
+}
+
+/** The flyer to shop a week from, with its items and how it sits against it. */
+export async function getFlyerForWeek(weekStart: Date, today: Date, store = MARKET_BASKET) {
+  const flyers = await db.flyer.findMany({
+    where: { store },
+    select: { id: true, startsOn: true, endsOn: true },
+  })
+  const picked = pickFlyer(flyers, weekStart, today)
+  if (!picked) return null
+  const flyer = await db.flyer.findUnique({ where: { id: picked.id }, include: { items: true } })
+  return flyer && { ...flyer, status: flyerStatus(flyer, weekStart, today) }
 }
 
 /** The newest flyer with everything in it, or null when none was ever loaded. */
