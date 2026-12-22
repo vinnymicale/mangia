@@ -690,3 +690,26 @@ describe('fillMeal', () => {
     expect(week.pool[0]).toMatchObject({ servings: 1, servingsUsed: 2 })
   })
 })
+
+describe('one week’s shop', () => {
+  it('ties typed names to recipes by title', async () => {
+    const { listWeekRecipes } = await import('./plan')
+    const recipe = await db.recipe.create({ data: { title: 'Pork Roast' } })
+    const base = { weekStart: W1, source: 'manual' }
+    await createPlanItem({ ...base, name: 'pork roast', kind: 'manual' })
+    await createPlanItem({ ...base, name: 'Takeaway', kind: 'manual' })
+    await createPlanItem({ ...base, name: 'x', kind: 'recipe', recipeId: recipe.id })
+    await createPlanItem({ ...base, weekStart: W2, name: 'Pork Roast', kind: 'manual' })
+    expect((await listWeekRecipes(TUE)).map(({ name, recipeId }) => [name, recipeId])).toEqual([
+      ['pork roast', recipe.id], ['Takeaway', null], ['Pork Roast', recipe.id],
+    ])
+  })
+
+  it('remembers a count for that week alone', async () => {
+    const { getWeekTarget, setWeekTarget } = await import('./plan')
+    await setWeekTarget(TUE, 5)
+    await setWeekTarget(W1, 6)
+    expect(await getWeekTarget(W1)).toBe(6)
+    expect(await getWeekTarget(W2)).toBeNull()
+  })
+})

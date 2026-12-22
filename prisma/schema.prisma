@@ -376,3 +376,14 @@ model FlyerMatch {
 
   @@unique([store, externalId, ingredientId])
 }
+
+/**
+ * How many recipes the cook wants in one particular week. No row means the
+ * saved default. Its own table rather than a column on PlanItem, because the
+ * number belongs to the week and exists before anything is in it.
+ */
+model WeekTarget {
+  /// Monday, at UTC midnight, as on PlanItem.
+  weekStart DateTime @id
+  recipes   Int
+}

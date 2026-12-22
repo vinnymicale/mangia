@@ -22,6 +22,18 @@ export function calendarDay(now: Date): Date {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
 }
 
+/** "2026-12-21" as UTC midnight, or null for anything that is not a real day. */
+export function parseIsoDay(text: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null
+  const date = new Date(`${text}T00:00:00Z`)
+  // 2026-02-30 is well formed and is not a day.
+  return !Number.isNaN(date.getTime()) && isoDay(date) === text ? date : null
+}
+
+export function isoDay(date: Date): string {
+  return date.toISOString().slice(0, 10)
+}
+
 /** The Monday at or before `date`, at UTC midnight. */
 export function startOfWeek(date: Date): Date {
   const day = startOfDayUtc(date)

@@ -141,6 +141,53 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
   })
 }
 
+/** Recipe titles as they are looked up from a typed plan entry. */
+export const titleKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ')
+
+export interface WeekRecipe {
+  itemId: string
+  name: string
+  kind: string
+  /** Null when nothing in the library goes by that name. */
+  recipeId: string | null
+}
+
+/**
+ * What is in one week's pool, with each entry tied to its recipe. A name typed
+ * on the board carries no recipe id, so an exact title counts as the recipe.
+ */
+export async function listWeekRecipes(weekStart: Date): Promise<WeekRecipe[]> {
+  const items = await db.planItem.findMany({
+    where: { weekStart: startOfWeek(weekStart) },
+    include: { recipe: { select: { title: true } } },
+    orderBy: { createdAt: 'asc' },
+  })
+  const unlinked = items.some((item) => item.recipeId === null)
+  const recipes = unlinked ? await db.recipe.findMany({ select: { id: true, title: true } }) : []
+  const idByTitle = new Map(recipes.map((recipe) => [titleKey(recipe.title), recipe.id]))
+  return items.map((item) => ({
+    itemId: item.id,
+    name: item.recipe?.title ?? item.name,
+    kind: item.kind,
+    recipeId: item.recipeId ?? idByTitle.get(titleKey(item.name)) ?? null,
+  }))
+}
+
+/** This week's own count, or null when it has none and the default applies. */
+export async function getWeekTarget(weekStart: Date): Promise<number | null> {
+  const row = await db.weekTarget.findUnique({ where: { weekStart: startOfWeek(weekStart) } })
+  return row?.recipes ?? null
+}
+
+export async function setWeekTarget(weekStart: Date, recipes: number): Promise<void> {
+  const week = startOfWeek(weekStart)
+  await db.weekTarget.upsert({
+    where: { weekStart: week },
+    create: { weekStart: week, recipes },
+    update: { recipes },
+  })
+}
+
 export async function createPlanItem(input: {
   weekStart: Date
   name: string

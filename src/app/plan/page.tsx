@@ -86,6 +86,12 @@ export default async function PlanPage({
                   {label}
                 </span>
               )}
+              <Link
+                className="ml-auto font-sans text-[13px] font-semibold tracking-normal text-(--color-accent) underline-offset-2 hover:underline"
+                href={`/plan/shop?week=${isoDate(week.weekStart)}`}
+              >
+                Plan this week&rsquo;s shop
+              </Link>
             </h2>
 
             <div className={cn(card, 'p-4')}>

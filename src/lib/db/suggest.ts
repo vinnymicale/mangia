@@ -2,6 +2,7 @@ import { db } from './client'
 import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
 import { getNutritionData } from './nutrition'
+import { titleKey } from './plan'
 import { resolveConfig } from '@/lib/config'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import type { FlyerStatus } from '@/lib/flyer/pick'
@@ -22,6 +23,8 @@ export interface ShopRecipe {
   kcal: number | null
   protein: number | null
   tags: string[]
+  /** Names only, so the list can be searched by what is in a dish. */
+  ingredients: string[]
 }
 
 export interface ShopSuggestions {
@@ -32,9 +35,6 @@ export interface ShopSuggestions {
   hidden: HiddenRecipe[]
   library: ShopRecipe[]
 }
-
-/** Recipe titles as they are looked up from a typed plan entry. */
-export const titleKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ')
 
 /**
  * Everything the weekly shop needs to choose from, for one week.
@@ -124,6 +124,7 @@ export async function getShopSuggestions(week: Date, now: Date): Promise<ShopSug
       kcal: totals?.kcal ?? null,
       protein: totals?.protein ?? null,
       tags,
+      ingredients: row.ingredients.map((link) => link.ingredient.name),
     })
 
     const cooked = row.cookLogs[0]?.cookedAt ?? row.lastCookedAt
