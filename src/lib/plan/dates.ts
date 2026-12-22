@@ -13,6 +13,15 @@ export function startOfDayUtc(date: Date): Date {
   )
 }
 
+/**
+ * The day it is where the server runs, as UTC midnight. Planner weeks can
+ * live with the UTC day, but a sale that ends on Saturday has to last through
+ * Saturday evening, when it is already Sunday in UTC.
+ */
+export function calendarDay(now: Date): Date {
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+}
+
 /** The Monday at or before `date`, at UTC midnight. */
 export function startOfWeek(date: Date): Date {
   const day = startOfDayUtc(date)

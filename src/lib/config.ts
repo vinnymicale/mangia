@@ -41,6 +41,17 @@ const SECRET_KEYS = new Set<SettingKey>(['llm.apiKey', 'drive.credentials', 'usd
  */
 const USDA_BASE_URL = 'https://api.nal.usda.gov/fdc'
 
+/**
+ * The JSON behind Market Basket's own digital flyer. Undocumented, so the
+ * variable is there to repoint an install if it moves, and to let tests aim it
+ * at something that is not the store.
+ */
+const FLYER_URL = 'https://www.shopmarketbasket.com/wp-json/mb/v1/weekly-flyer'
+
+export function flyerUrl(): string {
+  return process.env.MARKET_BASKET_FLYER_URL?.trim() || FLYER_URL
+}
+
 const MODEL_DEFAULTS: Record<ProviderKind, string> = {
   gemini: 'gemini-2.5-flash',
   'openai-compatible': 'gpt-4o-mini',

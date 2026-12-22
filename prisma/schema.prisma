@@ -314,3 +314,44 @@ model PlanSlot {
   @@index([itemId])
   @@index([memberId])
 }
+
+/**
+ * One store flyer: a set of sale prices with the dates they hold for.
+ * Not part of the backup, because it can be downloaded again.
+ */
+model Flyer {
+  id        String      @id @default(cuid())
+  /// "market-basket" is the only store so far.
+  store     String
+  title     String
+  /// Both UTC midnight, and endsOn is the last day the prices hold.
+  startsOn  DateTime
+  endsOn    DateTime
+  fetchedAt DateTime    @default(now())
+  items     FlyerItem[]
+
+  @@unique([store, startsOn, endsOn])
+}
+
+model FlyerItem {
+  id           String  @id @default(cuid())
+  flyerId      String
+  /// The store's own product id, which is reused from one flyer to the next.
+  externalId   String
+  name         String
+  description  String?
+  department   String?
+  /// Exactly as printed, so a price nothing here can read is still shown.
+  priceText    String
+  savingsText  String?
+  /// pound | each. Null when the price could not be read.
+  unit         String?
+  salePrice    Float?
+  /// Null when the flyer does not say, or says something implausible.
+  regularPrice Float?
+  percentOff   Int?
+
+  flyer Flyer @relation(fields: [flyerId], references: [id], onDelete: Cascade)
+
+  @@unique([flyerId, externalId])
+}

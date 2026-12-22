@@ -1,0 +1,688 @@
+{
+ "dates": {
+  "start_date": "December 13, 2026",
+  "end_date": "December 26, 2026"
+ },
+ "title": "Weekly Flyer Dec 13 - Dec 26",
+ "active": true,
+ "departments": [],
+ "products": [
+  {
+   "deal_pricing": "2 for $4",
+   "description": "8 oz. pkg.\r\n•Cheddar Cuts 7 oz.\r\n•Extra Sharp Cubes",
+   "departments": [
+    {
+     "id": 29,
+     "name": "Dairy &amp; Frozen Foods",
+     "slug": "dairy"
+    }
+   ],
+   "featured": true,
+   "id": 32372,
+   "name": "Land O Lakes Shredded Mozzarella",
+   "deal_text": "$1.98",
+   "slug": "land-o-lakes-shredded-cheese-8-oz"
+  },
+  {
+   "deal_pricing": "8.99",
+   "description": "12 count 5.08 oz.\r\ngluten-free",
+   "departments": [
+    {
+     "id": 30,
+     "name": "Bakery",
+     "slug": "bakery"
+    }
+   ],
+   "featured": true,
+   "id": 55810,
+   "name": "Le Chic Patissier Macarons",
+   "deal_text": "",
+   "slug": "le-chic-patissier-macarons"
+  },
+  {
+   "deal_pricing": "2 for $5",
+   "description": "850 ml",
+   "departments": [
+    {
+     "id": 27,
+     "name": "Grocery",
+     "slug": "grocery"
+    }
+   ],
+   "featured": true,
+   "id": 51896,
+   "name": "VOSS 850 ml",
+   "deal_text": "",
+   "slug": "voss-850-ml"
+  },
+  {
+   "deal_pricing": "6.99",
+   "description": "12 Count ",
+   "departments": [
+    {
+     "id": 29,
+     "name": "Dairy &amp; Frozen Foods",
+     "slug": "dairy"
+    }
+   ],
+   "featured": true,
+   "id": 50462,
+   "name": "Dogsters Ice Cream Sandwiches",
+   "deal_text": "50¢",
+   "slug": "dogsters-ice-cream"
+  },
+  {
+   "deal_pricing": "2 for $5",
+   "description": "11 oz. can",
+   "departments": [
+    {
+     "id": 27,
+     "name": "Grocery",
+     "slug": "grocery"
+    }
+   ],
+   "featured": true,
+   "id": 53302,
+   "name": "Spylt Protein + Caffeine Drinks",
+   "deal_text": "98¢",
+   "slug": "spylt-caffeinated-milk"
+  },
+  {
+   "deal_pricing": "9.99 lb.",
+   "description": "certified angus beef \r\nUSDA Choice\r\nCut Fresh Daily",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": true,
+   "id": 32895,
+   "name": "CAB Semi Boneless Rib Roast",
+   "deal_text": "$6 lb.",
+   "slug": "semi-boneless-rib-eye-roast"
+  },
+  {
+   "deal_pricing": "99¢ lb.",
+   "description": "cryovac\r\nfully cooked",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": true,
+   "id": 30176,
+   "name": "Sugardale Shank or Butt Ham Portions",
+   "deal_text": "$1 lb.",
+   "slug": "sugardale-ham-butt-portions"
+  },
+  {
+   "deal_pricing": "8.99 lb.",
+   "description": "delivered fresh daily",
+   "departments": [
+    {
+     "id": 33,
+     "name": "Seafood",
+     "slug": "seafood"
+    }
+   ],
+   "featured": true,
+   "id": 30135,
+   "name": "Fresh Ocean Farm Raised Norwegian Salmon Fillets",
+   "deal_text": "$3 lb.",
+   "slug": "norwegian-ocean-farm-raised-salmon-fillets"
+  },
+  {
+   "deal_pricing": "8.99",
+   "description": "16 oz. bag Frozen\r\n2 lb. bag $17.89",
+   "departments": [
+    {
+     "id": 33,
+     "name": "Seafood",
+     "slug": "seafood"
+    }
+   ],
+   "featured": true,
+   "id": 30303,
+   "name": "Market Basket Quality Cooked Shrimp 26-30 ct.",
+   "deal_text": "$1",
+   "slug": "market-basket-extra-jumbo-cooked-shrimp-26-30-count"
+  },
+  {
+   "deal_pricing": "3.99",
+   "description": "3 lb. bag\r\n3 Varieties",
+   "departments": [
+    {
+     "id": 31,
+     "name": "Produce",
+     "slug": "produce"
+    }
+   ],
+   "featured": true,
+   "id": 29945,
+   "name": "The Little Potato Company Baby Potatoes 3 lb.",
+   "deal_text": "$2",
+   "slug": "the-little-potato-company-dynamic-duo-terrific-trio"
+  },
+  {
+   "deal_pricing": "99¢",
+   "description": "14.5-15.25 oz. can \r\n19 select Varieties",
+   "departments": [
+    {
+     "id": 27,
+     "name": "Grocery",
+     "slug": "grocery"
+    }
+   ],
+   "featured": true,
+   "id": 32891,
+   "name": "Del Monte Vegetables",
+   "deal_text": "$2",
+   "slug": "del-monte-vegetables"
+  },
+  {
+   "deal_pricing": "4.99 lb.",
+   "description": "•White •Orange\r\n•2% •Lower Sodium",
+   "departments": [
+    {
+     "id": 32,
+     "name": "Delicatessen",
+     "slug": "deli"
+    }
+   ],
+   "featured": true,
+   "id": 31560,
+   "name": "Land O Lakes American Cheese",
+   "deal_text": "80¢ lb.",
+   "slug": "land-o-lakes-american-cheese-2"
+  },
+  {
+   "deal_pricing": "2.99",
+   "description": "",
+   "departments": [
+    {
+     "id": 31,
+     "name": "Produce",
+     "slug": "produce"
+    }
+   ],
+   "featured": false,
+   "id": 37199,
+   "name": "Snow White Cauliflower",
+   "deal_text": "$1",
+   "slug": "california-cauliflower"
+  },
+  {
+   "deal_pricing": "2.99",
+   "description": "5 LB. Bag. Value Pack",
+   "departments": [
+    {
+     "id": 31,
+     "name": "Produce",
+     "slug": "produce"
+    }
+   ],
+   "featured": false,
+   "id": 30970,
+   "name": "Yellow Onions 5 lb.",
+   "deal_text": "$1",
+   "slug": "yellow-cooking-onions-value-pack"
+  },
+  {
+   "deal_pricing": "2 for $5",
+   "description": "12 oz. pkg.",
+   "departments": [
+    {
+     "id": 31,
+     "name": "Produce",
+     "slug": "produce"
+    }
+   ],
+   "featured": false,
+   "id": 35881,
+   "name": "Green Giant Snipped Green Beans",
+   "deal_text": "98¢",
+   "slug": "green-giant-snipped-green-beans"
+  },
+  {
+   "deal_pricing": "3.99",
+   "description": "15 oz. 7 Varieties\nMade in NH!",
+   "departments": [
+    {
+     "id": 31,
+     "name": "Produce",
+     "slug": "produce"
+    }
+   ],
+   "featured": false,
+   "id": 32409,
+   "name": "Mitchell's Fresh Salsa",
+   "deal_text": "up to 70¢",
+   "slug": "mitchells-fresh-salsa"
+  },
+  {
+   "deal_pricing": "9.99 &amp; up",
+   "description": "Four Styles to Choose From!",
+   "departments": [
+    {
+     "id": 31,
+     "name": "Produce",
+     "slug": "produce"
+    }
+   ],
+   "featured": false,
+   "id": 29938,
+   "name": "Festive Fruit Trays and Baskets",
+   "deal_text": "",
+   "slug": "festive-fruit-trays-and-baskets"
+  },
+  {
+   "deal_pricing": "99¢",
+   "description": "4 Inch",
+   "departments": [
+    {
+     "id": 31,
+     "name": "Produce",
+     "slug": "produce"
+    }
+   ],
+   "featured": false,
+   "id": 35877,
+   "name": "Christmas Stick Balloons",
+   "deal_text": "",
+   "slug": "christmas-stick-balloons"
+  },
+  {
+   "deal_pricing": "2.69 lb.",
+   "description": "cryovac",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 54683,
+   "name": "Boneless Fresh Pork Tenderloins",
+   "deal_text": "60¢ lb.",
+   "slug": "boneless-fresh-pork-tenderloins"
+  },
+  {
+   "deal_pricing": "1.99 lb.",
+   "description": "usda grade a",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 55812,
+   "name": "Market Basket Fresh Chicken Wings",
+   "deal_text": "$1 lb.",
+   "slug": "market-basket-fresh-chicken-wings"
+  },
+  {
+   "deal_pricing": "5.99 lb.",
+   "description": "Antibiotic Free",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 30156,
+   "name": "Bell & Evans Fresh Chicken Tenderloins",
+   "deal_text": "$1 lb.",
+   "slug": "bell-and-evans-chicken-tenderloins"
+  },
+  {
+   "deal_pricing": "1.69 lb.",
+   "description": "Antibiotic-Free\nUSDA Grade A\nAmerican Humane Cert'd",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 31096,
+   "name": "Springer Fresh Whole Chickens",
+   "deal_text": "30¢ lb.",
+   "slug": "springer-fresh-whole-chickens"
+  },
+  {
+   "deal_pricing": "15.99 lb.",
+   "description": "",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 30026,
+   "name": "Catelli Grass-Fed Ribeye Steaks",
+   "deal_text": "$2 lb.",
+   "slug": "catelli-grass-fed-rib-eye-steaks"
+  },
+  {
+   "deal_pricing": "6.99",
+   "description": "1 lb. pkg.\r\n",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 46293,
+   "name": "Catelli Summit Ridge Reserve Wagyu Ground Beef",
+   "deal_text": "$1",
+   "slug": "catelli-wagyu-ground-beef"
+  },
+  {
+   "deal_pricing": "6.99",
+   "description": "36 oz. pkg.\nW/Peas &amp; Carrots",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 30320,
+   "name": "Mrs. Budd's Fresh Original Chicken Pie",
+   "deal_text": "$1",
+   "slug": "mrs-budds-chicken-pie"
+  },
+  {
+   "deal_pricing": "7.99",
+   "description": "1 lb. pkg.\r\nUSDA Organic\r\n",
+   "departments": [
+    {
+     "id": 28,
+     "name": "Meat",
+     "slug": "meat"
+    }
+   ],
+   "featured": false,
+   "id": 47588,
+   "name": "Catelli Organic Grass-Fed Ground Beef 90% Lean",
+   "deal_text": "50¢",
+   "slug": "catelli-organic-grass-fed-ground-beef-90-lean"
+  },
+  {
+   "deal_pricing": "9.99",
+   "description": "12 oz. pkg.",
+   "departments": [
+    {
+     "id": 32,
+     "name": "Delicatessen",
+     "slug": "deli"
+    }
+   ],
+   "featured": false,
+   "id": 55837,
+   "name": "Columbus Charcuterie Sampler or Trio Salame Pack",
+   "deal_text": "up to $3",
+   "slug": "columbus-charcuterie-sampler-or-trio-salame-pack"
+  },
+  {
+   "deal_pricing": "6.99 lb.",
+   "description": "•Honey •Smoked •Oven Roasted\r\nsliced as desired",
+   "departments": [
+    {
+     "id": 32,
+     "name": "Delicatessen",
+     "slug": "deli"
+    }
+   ],
+   "featured": false,
+   "id": 53150,
+   "name": "Jennie-O Turkey Breast",
+   "deal_text": "$1 lb.",
+   "slug": "jennie-o-turkey-breast-2"
+  },
+  {
+   "deal_pricing": "4.99 lb.",
+   "description": "•Genoa •Hard •Pepperoni\r\nSliced Fresh as Desired",
+   "departments": [
+    {
+     "id": 32,
+     "name": "Delicatessen",
+     "slug": "deli"
+    }
+   ],
+   "featured": false,
+   "id": 30172,
+   "name": "Carando Genoa Salami",
+   "deal_text": "",
+   "slug": "carando-genoa-salami"
+  },
+  {
+   "deal_pricing": "4.99",
+   "description": "3 oz. pkg.\r\n•Double •All Natural\r\n•Everything •Nova",
+   "departments": [
+    {
+     "id": 32,
+     "name": "Delicatessen",
+     "slug": "deli"
+    },
+    {
+     "id": 33,
+     "name": "Seafood",
+     "slug": "seafood"
+    }
+   ],
+   "featured": false,
+   "id": 49220,
+   "name": "Acme Smoked Salmon 3 oz.",
+   "deal_text": "$1",
+   "slug": "acme-smoked-salmon-3-oz"
+  },
+  {
+   "deal_pricing": "8.99",
+   "description": "8 oz. box Frozen\r\n•16 oz. $17.89",
+   "departments": [
+    {
+     "id": 33,
+     "name": "Seafood",
+     "slug": "seafood"
+    }
+   ],
+   "featured": false,
+   "id": 32280,
+   "name": "Yankee Trader Scallops Wrapped in Bacon",
+   "deal_text": "$1",
+   "slug": "yankee-trader-scallops-wrapped-in-bacon"
+  },
+  {
+   "deal_pricing": "6.99",
+   "description": "16 oz. bag frozen\r\n2 lb. bag $13.89",
+   "departments": [
+    {
+     "id": 33,
+     "name": "Seafood",
+     "slug": "seafood"
+    }
+   ],
+   "featured": false,
+   "id": 30903,
+   "name": "Market Basket EZ-Peel Raw Shrimp 26-30 ct",
+   "deal_text": "$1",
+   "slug": "market-basket-ez-peel-raw-shrimp-26-30-ct-16-oz"
+  },
+  {
+   "deal_pricing": "9.99",
+   "description": "16 oz. Frozen",
+   "departments": [
+    {
+     "id": 33,
+     "name": "Seafood",
+     "slug": "seafood"
+    }
+   ],
+   "featured": false,
+   "id": 51560,
+   "name": "Mama Bear Salmon Portions",
+   "deal_text": "$1",
+   "slug": "mama-bear-salmon-portions"
+  },
+  {
+   "deal_pricing": "7.99",
+   "description": "10 oz. pkg. frozen\r\n•Seasoned •Teriyaki",
+   "departments": [
+    {
+     "id": 33,
+     "name": "Seafood",
+     "slug": "seafood"
+    }
+   ],
+   "featured": false,
+   "id": 54156,
+   "name": "Mama Bear Seasoned Salmon Cubes",
+   "deal_text": "",
+   "slug": "mama-bear-seasoned-salmon-cubes"
+  },
+  {
+   "deal_pricing": "2 for $4",
+   "description": "8 oz. pkg.\r\n•Cheddar Cuts 7 oz.\r\n•Extra Sharp Cubes",
+   "departments": [
+    {
+     "id": 29,
+     "name": "Dairy &amp; Frozen Foods",
+     "slug": "dairy"
+    }
+   ],
+   "featured": false,
+   "id": 32372,
+   "name": "Land O Lakes Shredded Mozzarella",
+   "deal_text": "$1.78",
+   "slug": "land-o-lakes-shredded-cheese-8-oz"
+  },
+  {
+   "deal_pricing": "2 for $6",
+   "description": "10.5-16 oz. pkg. frozen\r\n•breadsticks",
+   "departments": [
+    {
+     "id": 29,
+     "name": "Dairy &amp; Frozen Foods",
+     "slug": "dairy"
+    }
+   ],
+   "featured": false,
+   "id": 48405,
+   "name": "Cole's Garlic Bread",
+   "deal_text": "up to $1.78",
+   "slug": "coles-garlic-bread-2"
+  },
+  {
+   "deal_pricing": "2 for $6",
+   "description": "5-8 oz. bag",
+   "departments": [
+    {
+     "id": 27,
+     "name": "Grocery",
+     "slug": "grocery"
+    }
+   ],
+   "featured": false,
+   "id": 30778,
+   "name": "Lay's Potato Chips 5-8 oz.",
+   "deal_text": "$3.18",
+   "slug": "classic-lays-potato-chips-individual-size"
+  },
+  {
+   "deal_pricing": "3 for $4",
+   "description": "16 oz. box\r\nselect varieties",
+   "departments": [
+    {
+     "id": 27,
+     "name": "Grocery",
+     "slug": "grocery"
+    }
+   ],
+   "featured": false,
+   "id": 29878,
+   "name": "Barilla Pasta",
+   "deal_text": "$1",
+   "slug": "barilla-pasta"
+  },
+  {
+   "deal_pricing": "2 for $5",
+   "description": "24 oz. jar",
+   "departments": [
+    {
+     "id": 27,
+     "name": "Grocery",
+     "slug": "grocery"
+    }
+   ],
+   "featured": false,
+   "id": 33815,
+   "name": "Barilla Pasta Sauce",
+   "deal_text": "$1",
+   "slug": "barilla-pasta-sauce"
+  },
+  {
+   "deal_pricing": "8.99",
+   "description": "Made with the freshest & finest Ingredients!",
+   "departments": [
+    {
+     "id": 35,
+     "name": "Sushi",
+     "slug": "sushi"
+    }
+   ],
+   "featured": false,
+   "id": 35778,
+   "name": "Niji Sushi Crispy Onion Spicy Shrimp Tempura with Crab Roll",
+   "deal_text": "$1",
+   "slug": "niji-sushi-crunchy-onion-spicy-shrimp-tempura-roll"
+  },
+  {
+   "deal_pricing": "",
+   "description": "Please see your in-store sushi chef!",
+   "departments": [
+    {
+     "id": 35,
+     "name": "Sushi",
+     "slug": "sushi"
+    }
+   ],
+   "featured": false,
+   "id": 39367,
+   "name": "Niji Sushi Platters Available to Order",
+   "deal_text": "",
+   "slug": "niji-sushi-platters"
+  },
+  {
+   "deal_pricing": "6.99 lb.",
+   "description": "6 Varieties\r\nHot & Ready",
+   "departments": [
+    {
+     "id": 34,
+     "name": "Market's Kitchen",
+     "slug": "markets-kitchen"
+    }
+   ],
+   "featured": false,
+   "id": 34345,
+   "name": "Market's Kitchen Fully Cooked Chicken Wings",
+   "deal_text": "$1 lb.",
+   "slug": "markets-kitchen-chicken-wings"
+  }
+ ]
+}

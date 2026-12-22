@@ -25,8 +25,10 @@ export default defineConfig({
       // A dedicated DB file so e2e runs never disturb the dev database, and a
       // dedicated build directory so Next's one-dev-server-per-distDir lock does
       // not make an already-running `npm run dev` block the whole suite. Macro
-      // lookups go to the stub, never the real FoodData Central.
-      command: `DATABASE_URL="file:./e2e.db" NEXT_DIST_DIR=.next-e2e USDA_BASE_URL=${usdaURL} npm run dev -- --port ${PORT}`,
+      // lookups go to the stub, never the real FoodData Central. The flyer
+      // address is a loopback one, which the fetch guard refuses: that keeps the
+      // suite off the store's site and exercises the paste fallback.
+      command: `DATABASE_URL="file:./e2e.db" NEXT_DIST_DIR=.next-e2e USDA_BASE_URL=${usdaURL} MARKET_BASKET_FLYER_URL=${usdaURL}/flyer npm run dev -- --port ${PORT}`,
       url: baseURL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

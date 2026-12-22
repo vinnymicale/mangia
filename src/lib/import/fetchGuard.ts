@@ -85,7 +85,7 @@ export const BROWSER_USER_AGENT =
  */
 export async function guardedFetch(
   url: string,
-  init: { accept?: string } = {},
+  init: { accept?: string; signal?: AbortSignal } = {},
 ): Promise<Response> {
   let current = url
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
@@ -98,6 +98,7 @@ export async function guardedFetch(
         Accept: init.accept ?? 'text/html,application/xhtml+xml',
       },
       redirect: 'manual',
+      signal: init.signal,
     })
 
     if (response.status >= 300 && response.status < 400) {
