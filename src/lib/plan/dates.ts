@@ -51,6 +51,13 @@ export function weekStartsBetween(from: Date, weeks: number): Date[] {
   )
 }
 
+const MONTH_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+/** "Dec 21", for a day kept as UTC midnight. */
+export function monthDay(date: Date): string {
+  return MONTH_DAY.format(date)
+}
+
 /** The seven UTC-midnight days of the week starting at `weekStart`. */
 export function daysOfWeek(weekStart: Date): Date[] {
   const start = startOfDayUtc(weekStart)

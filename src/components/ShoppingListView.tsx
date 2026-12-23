@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { GripVertical, Printer, Trash2, X } from 'lucide-react'
 import { PageTitle, button, card, field } from '@/components/ui'
+import type { SelectOption } from '@/components/Select'
+import { SendToPlan, type ListRecipe } from '@/components/SendToPlan'
 import { useRowDrag } from '@/components/useRowDrag'
 import { UNPLACED, groupByAisle, inAisleOrder, moveLine, type ListView } from '@/lib/list-shared'
 import { cn, formatQuantity } from '@/lib/utils'
@@ -43,11 +45,14 @@ function quantityOf(row: ShoppingItemView): string {
 export function ShoppingListView({
   items,
   recipes,
+  weeks,
   initialView,
 }: {
   items: ShoppingItemView[]
   /** Recipes with something still to buy. */
-  recipes: { id: string; title: string; times: number }[]
+  recipes: ListRecipe[]
+  /** The weeks recipes can be sent to on the Plan page, soonest first. */
+  weeks: SelectOption[]
   initialView: ListView
 }) {
   const router = useRouter()
@@ -360,15 +365,20 @@ export function ShoppingListView({
       <PageTitle
         count={`${rows.length} ${rows.length === 1 ? 'item' : 'items'}`}
         action={
-          rows.length > 0 && (
-            <Link
-              href={view === 'aisle' ? '/list/print?view=aisle' : '/list/print'}
-              className={button({ variant: 'secondary', size: 'sm' })}
-            >
-              <Printer className="size-3.5" aria-hidden />
-              Export
+          <div className="flex flex-wrap items-center gap-2">
+            {rows.length > 0 && (
+              <Link
+                href={view === 'aisle' ? '/list/print?view=aisle' : '/list/print'}
+                className={button({ variant: 'secondary', size: 'sm' })}
+              >
+                <Printer className="size-3.5" aria-hidden />
+                Export
+              </Link>
+            )}
+            <Link href="/list/shop" className={button({ size: 'sm' })}>
+              Plan this week&rsquo;s shop
             </Link>
-          )
+          </div>
         }
       >
         Shopping list
@@ -428,6 +438,9 @@ export function ShoppingListView({
                 </li>
               ))}
             </ul>
+            <div className="w-full pt-1.5">
+              <SendToPlan recipes={recipes} weeks={weeks} />
+            </div>
           </div>
         )}
 

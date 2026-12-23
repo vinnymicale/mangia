@@ -504,6 +504,56 @@ export async function addWeekToList(week: Date, now: Date): Promise<number> {
 }
 
 /**
+ * The other way round: puts recipes from the list in a week's pool, and returns
+ * how many entries that made. A recipe on the list twice is planned twice, and
+ * what the week already has counts, so asking again adds nothing. They are
+ * marked as listed, so the week does not ask for their ingredients again.
+ */
+export async function planListRecipes(week: Date, recipeIds: string[], now: Date): Promise<number> {
+  return db.$transaction(async (tx) => {
+    const [recipes, picks, onList] = await Promise.all([
+      tx.recipe.findMany({
+        where: { id: { in: recipeIds } },
+        select: { id: true, title: true, servings: true },
+      }),
+      listWeekRecipes(week, tx),
+      recipesOnList(tx),
+    ])
+    const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
+    let added = 0
+    // In the order asked for, which is the order the pool then shows.
+    for (const id of new Set(recipeIds)) {
+      const recipe = byId.get(id)
+      if (recipe === undefined) continue
+      const times = onList.get(id) ?? 1
+      const there = picks.filter((pick) => pick.recipeId === id)
+      const unlisted = there.filter((pick) => !pick.listed)
+      // Planned more often than it is listed: the rest still needs shopping for.
+      const covered = unlisted.slice(0, Math.max(0, times - (there.length - unlisted.length)))
+      await tx.planItem.updateMany({
+        where: { id: { in: covered.map((pick) => pick.itemId) } },
+        data: { listedAt: now },
+      })
+      for (let count = there.length; count < times; count += 1) {
+        await tx.planItem.create({
+          data: {
+            weekStart: startOfWeek(week),
+            name: recipe.title,
+            kind: 'recipe',
+            source: 'mangia',
+            recipeId: id,
+            servings: recipe.servings,
+            listedAt: now,
+          },
+        })
+        added += 1
+      }
+    }
+    return added
+  }, SLOW)
+}
+
+/**
  * Sale prices running today, by ingredient, and by product name for lines added
  * straight from the flyer. Null with no flyer, or an old one.
  */

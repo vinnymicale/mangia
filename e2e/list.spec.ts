@@ -323,3 +323,44 @@ test('moves a line with the arrow keys, on into the next aisle', async ({ page }
   await back
   await expect(dairy).toHaveText(['Oat milk', 'Whole milk'])
 })
+
+test('sends the list’s recipes to a week on Plan, to be put on a day', async ({ page, request }) => {
+  const id = `send-${Date.now()}`
+  const [pancakes, waffles] = await seed(request, id)
+  await page.goto('/list')
+  await add(page, `Foil ${id}`)
+  // Only recipes can be planned, so a typed line alone offers nothing.
+  await expect(page.getByRole('button', { name: 'Send to Plan' })).toHaveCount(0)
+  for (const recipeId of [pancakes, waffles]) {
+    expect((await request.post('/api/list/recipes', { data: { recipeId } })).ok()).toBe(true)
+  }
+  await page.reload()
+
+  await page.getByRole('button', { name: 'Send to Plan' }).click()
+  const panel = page.getByRole('region', { name: 'Send to Plan' })
+  await panel.getByRole('button', { name: /^Week/ }).click()
+  await panel.getByRole('listbox').getByRole('option', { name: /^Next week/ }).click()
+  await panel.getByLabel(`Waffles ${id}`).uncheck()
+  await panel.getByRole('button', { name: 'Send 1 recipe', exact: true }).click()
+
+  // The chosen week comes first, and the recipe goes onto a day as any other does.
+  await expect(page).toHaveURL(/\/plan\?from=/)
+  const week = page.getByRole('region', { name: /^Week of/ }).first()
+  await expect(week.getByRole('heading', { level: 2 })).toContainText('Next week')
+  await expect(week.getByText(`Waffles ${id}`)).toHaveCount(0)
+  await week.getByRole('button', { name: `Select Pancakes ${id}` }).click()
+  const dinner = week.getByRole('group', { name: /^Mon/ }).getByRole('button', { name: /dinner$/ })
+  await dinner.click()
+  await expect(dinner).toContainText(`Pancakes ${id}`)
+
+  // Back on the list, the one already planned is not offered twice.
+  await page.goto('/list')
+  await page.getByRole('button', { name: 'Send to Plan' }).click()
+  await expect(panel.getByLabel(`Pancakes ${id}`)).not.toBeChecked()
+  await expect(panel.getByLabel(`Waffles ${id}`)).toBeChecked()
+  if (process.env.SHOT) {
+    await page.screenshot({ path: `${process.env.SHOT}/send-wide.png` })
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.screenshot({ path: `${process.env.SHOT}/send-phone.png` })
+  }
+})

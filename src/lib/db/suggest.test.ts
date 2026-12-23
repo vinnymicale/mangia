@@ -78,6 +78,16 @@ describe('getShopSuggestions', () => {
     expect(result.suggestions[1].reasons).toContain('Planned 8 days earlier')
   })
 
+  it('suggests every recipe when the diet settings are blank', async () => {
+    const { applySettings } = await import('@/lib/config')
+    await applySettings({ 'diet.required': null, 'diet.avoid': null, 'diet.prefer': null })
+    await recipe('Tagged', 'apple', ['dairy-free'])
+    await recipe('Untagged', 'coconut milk')
+    const result = await getShopSuggestions(WEEK, NOW)
+    expect(result.suggestions.map((s) => s.title)).toEqual(['Tagged', 'Untagged'])
+    expect(result.hidden).toEqual([])
+  })
+
   it('applies the diet settings', async () => {
     const { applySettings } = await import('@/lib/config')
     await applySettings({ 'diet.required': 'Dairy-Free', 'diet.avoid': 'coconut' })

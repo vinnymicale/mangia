@@ -45,9 +45,13 @@ test('plans a week from the flyer and fills the list', async ({ page, request })
   await seed(request, `Plain supper ${id}`, [`turnip ${id}`])
   const week = monday(8)
 
-  await page.goto(`/plan?from=${week}&weeks=1`)
+  // Opened from the list for this week, with the weeks either side a step away.
+  await page.goto('/list')
   await page.getByRole('link', { name: 'Plan this week’s shop' }).click()
-  await expect(page).toHaveURL(new RegExp(`/plan/shop\\?week=${week}`))
+  await expect(page).toHaveURL(/\/list\/shop$/)
+  await page.getByRole('link', { name: 'Next week' }).click()
+  await expect(page).toHaveURL(new RegExp(`/list/shop\\?week=${monday(1)}`))
+  await page.goto(`/list/shop?week=${week}`)
 
   // Choose a count. It starts at the default, and is remembered for this week.
   const status = page.getByRole('complementary', { name: 'Your week' }).getByRole('status')
@@ -84,7 +88,7 @@ test('plans a week from the flyer and fills the list', async ({ page, request })
   await page.goto(`/plan?from=${week}&weeks=1`)
   await expect(page.getByText(`Pork supper ${id}`).first()).toBeVisible()
 
-  await page.goto(`/plan/shop?week=${week}`)
+  await page.goto(`/list/shop?week=${week}`)
   await expect(status).toHaveText('2 of 6 picked')
   await page.getByRole('button', { name: 'Add to shopping list' }).last().click()
   await expect(page).toHaveURL(/\/list$/)
@@ -97,7 +101,7 @@ test('works on a phone, with the tally always in view', async ({ page, request }
   await page.setViewportSize({ width: 390, height: 844 })
   const id = Date.now()
   await seed(request, `Phone supper ${id}`, [`leek ${id}`])
-  await page.goto(`/plan/shop?week=${monday(9)}`)
+  await page.goto(`/list/shop?week=${monday(9)}`)
 
   await page.getByLabel('Search all recipes').fill(`leek ${id}`)
   await page.getByRole('region', { name: 'All recipes' }).getByRole('button', { name: `Add Phone supper ${id}` }).click()
@@ -129,7 +133,7 @@ test('adds to a half-shopped list without touching what was bought', async ({ pa
       .click()
   }
   const status = page.getByRole('complementary', { name: 'Your week' }).getByRole('status')
-  await page.goto(`/plan/shop?week=${week}`)
+  await page.goto(`/list/shop?week=${week}`)
   await pick(`First ${id}`)
   await expect(status).toHaveText('1 of 8 picked')
   await pick(`Second ${id}`)
@@ -162,7 +166,7 @@ test('adds to a half-shopped list without touching what was bought', async ({ pa
     await saved
   }
 
-  await page.goto(`/plan/shop?week=${week}`)
+  await page.goto(`/list/shop?week=${week}`)
   await pick(`Third ${id}`)
   await expect(status).toHaveText('3 of 8 picked')
   await page.getByRole('button', { name: 'Add 1 more to list' }).last().click()
@@ -180,6 +184,6 @@ test('adds to a half-shopped list without touching what was bought', async ({ pa
   await expect(box(`kale ${id}`).last()).not.toBeChecked()
 
   // The week has nothing left to add.
-  await page.goto(`/plan/shop?week=${week}`)
+  await page.goto(`/list/shop?week=${week}`)
   await expect(page.getByRole('link', { name: 'Open shopping list' }).last()).toBeVisible()
 })

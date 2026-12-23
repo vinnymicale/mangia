@@ -45,6 +45,7 @@ export default async function ShopPage({
   // The week lives in the URL, so a typo falls back to this week.
   const weekStart = startOfWeek(parseIsoDay((await searchParams).week ?? '') ?? now)
   const week = isoDay(weekStart)
+  const weekAway = (weeks: number) => isoDay(new Date(weekStart.getTime() + weeks * 7 * 86_400_000))
 
   const [config, ownTarget, picks, shop] = await Promise.all([
     resolveConfig(),
@@ -58,8 +59,16 @@ export default async function ShopPage({
 
   return (
     <div>
-      <BackLink href="/plan">Plan</BackLink>
+      <BackLink href="/list">List</BackLink>
       <PageTitle count={weekLabel(weekStart, now) ?? undefined}>Shop for the week of {DAY.format(weekStart)}</PageTitle>
+      <nav aria-label="Week" className="-mt-4 mb-8 flex gap-5 text-[13px] font-medium">
+        <Link className="underline underline-offset-2" href={`/list/shop?week=${weekAway(-1)}`}>
+          Previous week
+        </Link>
+        <Link className="underline underline-offset-2" href={`/list/shop?week=${weekAway(1)}`}>
+          Next week
+        </Link>
+      </nav>
 
       <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
         <div className="min-w-0 flex-1 space-y-10">
@@ -111,7 +120,11 @@ export default async function ShopPage({
             </h2>
             {shop.suggestions.length === 0 ? (
               <p className="text-sm text-(--color-ink-2)">
-                Nothing left to suggest. Check the diet settings, or choose from all recipes below.
+                {shop.library.length === 0
+                  ? 'You have no recipes yet. Add some, and they will be suggested here.'
+                  : shop.hidden.length > 0
+                    ? 'Nothing left to suggest. Your diet settings hide the rest, but you can still choose from all recipes below.'
+                    : 'Nothing left to suggest. Every recipe you have is already in this week.'}
               </p>
             ) : (
               <ul className="card-grid">

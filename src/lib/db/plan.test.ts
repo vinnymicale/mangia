@@ -705,6 +705,18 @@ describe('one week’s shop', () => {
     ])
   })
 
+  it('says which week a recipe is next planned for', async () => {
+    const { plannedWeeks } = await import('./plan')
+    const [a, b, c] = await Promise.all(
+      ['Pork Roast', 'Soup', 'Salad'].map((title) => db.recipe.create({ data: { title } })),
+    )
+    const base = { source: 'manual', kind: 'manual' }
+    await createPlanItem({ ...base, weekStart: W3, name: 'x', recipeId: a.id })
+    await createPlanItem({ ...base, weekStart: W2, name: 'pork  roast' })
+    await createPlanItem({ ...base, weekStart: W1, name: 'Soup', recipeId: b.id })
+    expect([...(await plannedWeeks([a, b, c], new Date('2026-12-02T00:00:00Z')))]).toEqual([[a.id, W2]])
+  })
+
   it('remembers a count for that week alone', async () => {
     const { getWeekTarget, setWeekTarget } = await import('./plan')
     await setWeekTarget(TUE, 5)

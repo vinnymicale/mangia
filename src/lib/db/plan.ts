@@ -179,6 +179,29 @@ export async function listWeekRecipes(
   }))
 }
 
+/**
+ * Which week each recipe is next planned for, from the given week on, keyed by
+ * recipe id. Entries typed on the board count by title.
+ */
+export async function plannedWeeks(
+  recipes: { id: string; title: string }[],
+  from: Date,
+): Promise<Map<string, Date>> {
+  if (recipes.length === 0) return new Map()
+  const items = await db.planItem.findMany({
+    where: { weekStart: { gte: startOfWeek(from) } },
+    select: { recipeId: true, name: true, weekStart: true },
+    orderBy: { weekStart: 'asc' },
+  })
+  const idByTitle = new Map(recipes.map((recipe) => [titleKey(recipe.title), recipe.id]))
+  const weeks = new Map<string, Date>()
+  for (const item of items) {
+    const id = item.recipeId ?? idByTitle.get(titleKey(item.name))
+    if (id !== undefined && !weeks.has(id)) weeks.set(id, item.weekStart)
+  }
+  return weeks
+}
+
 /** This week's own count, or null when it has none and the default applies. */
 export async function getWeekTarget(weekStart: Date): Promise<number | null> {
   const row = await db.weekTarget.findUnique({ where: { weekStart: startOfWeek(weekStart) } })

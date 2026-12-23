@@ -55,11 +55,15 @@ export function DietSettingsPanel({ initial }: { initial: Values }) {
       <div className="space-y-1">
         <h2 className="text-[17px] font-semibold text-(--color-ink)">Weekly shop</h2>
         <p className="text-[13px] text-(--color-ink-2)">
-          What gets suggested when you plan a week. Anything left out can still be added by hand.
+          For the &ldquo;Plan this week&rsquo;s shop&rdquo; page, opened from List. Tags, ingredients and
+          preferences are all optional: leave them blank and every recipe can be suggested.
         </p>
       </div>
 
-      <Field label="Recipes per week">
+      <Field
+        label="Recipes per week"
+        hint="The goal in “2 of 8 picked” on that page, where you can change it for a single week. It does not limit Plan or the shopping list."
+      >
         <input
           aria-label="Recipes per week"
           className={cn(field, 'max-w-28')}
@@ -72,7 +76,7 @@ export function DietSettingsPanel({ initial }: { initial: Values }) {
       </Field>
       <Field
         label="Required tags"
-        hint="Separate with commas. A recipe missing any of these is never suggested."
+        hint="Separate with commas. A recipe missing any of these is not suggested, but can still be added by hand."
       >
         <input
           aria-label="Required tags"

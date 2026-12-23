@@ -6,16 +6,20 @@ them on the shopping list with the sale prices marked.
 ## One-time setup
 
 1. In **Settings**, set the usual number of recipes a week, the tags every
-   suggestion must have (such as `gluten-free`), and the foods to avoid. All of
-   these start empty. A recipe missing a required tag is not suggested, so tag
-   recipes accurately. These are filters on tags and names, not an allergy check.
+   suggestion must have (such as `gluten-free`), and the foods to avoid. The
+   tags, foods and preferences are optional and start empty, which means every
+   recipe can be suggested. The number is only the goal shown while planning a
+   shop; it does not limit the Plan board or the shopping list. A recipe missing
+   a required tag is not suggested, so tag recipes accurately. These are filters
+   on tags and names, not an allergy check.
 2. In **Staples**, add the oils and seasonings you always have. The page offers
    the ones your recipes use. Until they are staples, every recipe asks for olive
    oil, and a sale on it counts as a reason to cook nearly everything.
 
 ## Each week
 
-1. Open **Plan** and press **Plan this week's shop**.
+1. Open **List** and press **Plan this week's shop**. To shop ahead, press
+   **Next week** on the page that opens.
 2. Press **Load this week's flyer**. Nothing is fetched until you do.
 3. Open the possible matches, at the bottom of the **Flyer** tab, and answer the ones you can. "Pork tenderloin" is
    matched on its own; a product that only might be the ingredient is asked

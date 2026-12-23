@@ -248,16 +248,18 @@ lifts the limit.
   how little is missing.
 - **Leftovers** — the other way round: "what uses this?" Name the half tub of
   ricotta and see recipes ranked on how little else they need.
-- **Plan** — the weeks ahead, and **Plan this week's shop**: load the Market
-  Basket flyer, pick from recipes that use what is on sale, and put them on
-  the shopping list with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
+- **Plan** — the weeks ahead: drop recipes and meals onto days.
 - **List** — the one shopping list, kept going from week to week. Type things
   in, use **Add to list** on any recipe or its card, or fill it from a week's
   plan. Ingredients merge across recipes, and staples are left off. Checked
   items are crossed out until you clear them. Use − and + beside **On the list**
-  to make a recipe more than once. Drag a line by its handle to reorder it, or
+  to make a recipe more than once. **Send to Plan** puts the list's recipes in
+  a week you choose, ready to drag onto days. Drag a line by its handle to reorder it, or
   into another aisle, which is remembered. Show it as added or by aisle, and
   **Export** prints it in that order.
+  **Plan this week's shop** loads the Market Basket flyer, lets you pick from
+  recipes that use what is on sale, and puts them on the list with the prices
+  marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.
 - **Staples** — what you always have on hand, plus a tag editor for renaming

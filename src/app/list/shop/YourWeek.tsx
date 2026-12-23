@@ -7,7 +7,7 @@ import { ChevronUp } from 'lucide-react'
 import { button, card } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import type { WeekRecipe } from '@/lib/db/plan'
-import RemoveButton from '../RemoveButton'
+import RemoveButton from '@/app/plan/RemoveButton'
 
 /**
  * The running tally. Beside the page on a wide screen; on a phone a bar along

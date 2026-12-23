@@ -397,6 +397,33 @@ describe('the shopping list', () => {
       expect(await lines()).toEqual(['3 cup kale'])
     })
 
+    it('sends the list’s recipes to a week once, without shopping for them again', async () => {
+      const { addRecipeToList, setRecipeTimes, planListRecipes, addWeekToList, listWeekRecipes } = await load()
+      const a = await recipe('A', [ing('kale', 1, 'cup')])
+      const b = await recipe('B', [ing('corn', 1, null)])
+      await addRecipeToList(a)
+      await setRecipeTimes(a, 2)
+      await addRecipeToList(b)
+      // B is on the board by name already, so it is that one rather than another.
+      await plan('b', null)
+      expect(await planListRecipes(new Date('2026-12-23T00:00:00Z'), [a, b, 'gone'], NOW)).toBe(2)
+      expect(await planListRecipes(WEEK, [a, b], NOW)).toBe(0)
+      const picks = await listWeekRecipes(WEEK)
+      expect(picks.map((pick) => [pick.name, pick.listed])).toEqual([['b', true], ['A', true], ['A', true]])
+      expect(await addWeekToList(WEEK, NOW)).toBe(0)
+      expect(await lines()).toEqual(['2 cup kale', '1 corn'])
+    })
+
+    it('leaves a dish planned more often than it is listed still to shop for', async () => {
+      const { addRecipeToList, planListRecipes, listWeekRecipes } = await load()
+      const a = await recipe('A', [ing('kale', 1, 'cup')])
+      await addRecipeToList(a)
+      await plan('A', a)
+      await plan('A', a)
+      expect(await planListRecipes(WEEK, [a], NOW)).toBe(0)
+      expect((await listWeekRecipes(WEEK)).filter((pick) => pick.listed)).toHaveLength(1)
+    })
+
     it('empties the whole list, and can fill it from the week again', async () => {
       const { addManualItem, addWeekToList, clearList } = await load()
       await plan('A', await recipe('A', [ing('kale', 1, 'cup'), ing('leek', 1, null)]))

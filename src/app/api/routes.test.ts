@@ -360,6 +360,16 @@ describe('plan item, slot and search routes', () => {
     expect(await db.planItem.count()).toBe(1)
   })
 
+  it('refuses to send nothing, or to no week, to the plan', async () => {
+    const { POST } = await import('@/app/api/plan/weeks/[week]/recipes/route')
+    const send = async (week: string, body: unknown) =>
+      (await POST(post('http://x', body), { params: Promise.resolve({ week }) })).status
+    expect(await send('banana', { recipeIds: ['a'] })).toBe(400)
+    expect(await send('2026-11-23', { recipeIds: [] })).toBe(400)
+    expect(await send('2026-11-23', { recipeIds: ['gone'] })).toBe(200)
+    expect(await db.planItem.count()).toBe(0)
+  })
+
   it('snaps a mid-week weekStart to its Monday', async () => {
     const created = await makeItem({ weekStart: '2026-11-26' })
     const row = await db.planItem.findUniqueOrThrow({ where: { id: created.id } })
