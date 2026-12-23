@@ -4,7 +4,9 @@ import {
   addManualItem,
   aisleOf,
   clearCheckedItems,
+  clearList,
   getShoppingList,
+  listPlacements,
   toggleItemChecked,
 } from '@/lib/db/shoppingList'
 
@@ -36,7 +38,8 @@ export async function POST(request: Request) {
       quantity: item.quantity,
       unit: item.unit,
       checked: item.checked,
-      category: aisleOf(item),
+      category: aisleOf(item, await listPlacements()),
+      aisleOrder: item.aisleOrder,
       sourceTitles: [],
       sale: null,
     },
@@ -55,7 +58,8 @@ export async function PATCH(request: Request) {
   return NextResponse.json({ ok: true })
 }
 
-/** Clears what is checked. There is no body: nothing else this can mean. */
-export async function DELETE() {
-  return NextResponse.json({ removed: await clearCheckedItems() })
+/** Clears what is checked, or with `?all=1` everything. */
+export async function DELETE(request: Request) {
+  const all = new URL(request.url).searchParams.get('all') === '1'
+  return NextResponse.json({ removed: await (all ? clearList() : clearCheckedItems()) })
 }

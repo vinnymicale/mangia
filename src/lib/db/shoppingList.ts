@@ -6,6 +6,7 @@ import { listSales } from './flyerMatch'
 import { resolveIngredient, findUnknownNames, normalizeIngredientName } from './ingredients'
 import { listWeekRecipes, titleKey } from './plan'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
+import { UNPLACED, moveLine } from '@/lib/list-shared'
 import {
   normalizeUnit,
   areUnitsCompatible,
@@ -143,6 +144,11 @@ export async function getShoppingList() {
   })
 }
 
+interface RecipeProgress {
+  state: 'unbought' | 'started' | 'leftover'
+  times: number
+}
+
 /**
  * How far along each recipe with something still to buy is:
  *
@@ -150,13 +156,15 @@ export async function getShoppingList() {
  * - `started`: every line is there, some of them checked.
  * - `leftover`: some were bought and cleared, so that shop is over and what
  *   remains is what nobody bought, such as salt that was in the cupboard.
+ *
+ * `times` is how many times over the recipe is there in full, bought or not.
  */
 async function recipeProgress(
   tx: Tx,
-): Promise<Map<string, 'unbought' | 'started' | 'leftover'>> {
+): Promise<Map<string, RecipeProgress>> {
   const sources = await tx.shoppingItemSource.findMany({
     where: { item: { listId: LIST_ID } },
-    select: { recipeId: true, item: { select: { checked: true, ingredientId: true } } },
+    include: { item: true },
   })
   const open = new Set(sources.filter((s) => !s.item.checked).map((s) => s.recipeId))
   const [rows, staples] = await Promise.all([
@@ -169,26 +177,67 @@ async function recipeProgress(
   const always = new Set(staples.map((staple) => staple.ingredientId))
 
   return new Map(
-    [...open].map((recipeId) => {
+    [...open].map((recipeId): [string, RecipeProgress] => {
       const own = sources.filter((s) => s.recipeId === recipeId)
       const there = new Set(own.map((s) => s.item.ingredientId))
       const whole = rows.every(
         (row) =>
           row.recipeId !== recipeId || always.has(row.ingredientId) || there.has(row.ingredientId),
       )
-      if (!whole) return [recipeId, 'leftover'] as const
-      return [recipeId, own.some((s) => s.item.checked) ? 'started' : 'unbought'] as const
+      if (!whole) return [recipeId, { state: 'leftover', times: 1 }]
+      // The least of anything it uses: more than that is left from another week.
+      const wanted = rows.filter(
+        (row) => row.recipeId === recipeId && !always.has(row.ingredientId),
+      )
+      const counts = tally(own)
+        .filter((group) => wanted.some((row) => row.ingredientId === group.ingredientId))
+        .map((group) => group.times)
+      const times = counts.length === 0 ? 1 : Math.min(...counts)
+      const state = own.some((s) => s.item.checked) ? 'started' : 'unbought'
+      return [recipeId, { state, times }]
     }),
   )
 }
 
+type Source = Prisma.ShoppingItemSourceGetPayload<{ include: { item: true } }>
+
 /**
- * Recipes being shopped for. One whose shop is over no longer counts, so it can
- * be added again for another week.
+ * One recipe's lines, put together where they are the same thing. An ingredient
+ * is on two lines when some was bought before more was needed.
  */
-export async function recipesOnList(tx: Tx = db): Promise<Set<string>> {
+function tally(sources: Source[]) {
+  const groups: {
+    ingredientId: string | null
+    unit: string | null
+    times: number
+    sources: Source[]
+  }[] = []
+  for (const source of sources) {
+    const { ingredientId, unit } = source.item
+    const group = groups.find(
+      (other) => other.ingredientId === ingredientId && unitsMerge(other.unit, unit),
+    )
+    if (group) {
+      group.times += source.times
+      group.sources.push(source)
+    } else {
+      groups.push({ ingredientId, unit, times: source.times, sources: [source] })
+    }
+  }
+  return groups
+}
+
+/**
+ * Recipes being shopped for, and how many times over. One whose shop is over no
+ * longer counts, so it can be added again for another week.
+ */
+export async function recipesOnList(tx: Tx = db): Promise<Map<string, number>> {
   const progress = await recipeProgress(tx)
-  return new Set([...progress].filter(([, state]) => state !== 'leftover').map(([id]) => id))
+  return new Map(
+    [...progress].flatMap(([id, { state, times }]) =>
+      state === 'leftover' ? [] : [[id, times] as const],
+    ),
+  )
 }
 
 /**
@@ -198,8 +247,14 @@ export async function recipesOnList(tx: Tx = db): Promise<Set<string>> {
  * Amounts are added to a line already there only while it is unbought. A
  * checked line is a record of what is in the basket and stays as it is, so
  * needing more of it starts a new line. A typed line stays as it was typed.
+ *
+ * `needs` can leave out ingredients there is already enough of.
  */
-async function addRecipes(tx: Tx, recipeIds: string[]): Promise<number> {
+async function addRecipes(
+  tx: Tx,
+  recipeIds: string[],
+  needs: (item: MergedItem) => boolean = () => true,
+): Promise<number> {
   const [recipes, staples] = await Promise.all([
     tx.recipe.findMany({
       where: { id: { in: recipeIds } },
@@ -223,7 +278,9 @@ async function addRecipes(tx: Tx, recipeIds: string[]): Promise<number> {
           recipeId,
           rawText: row.rawText,
         })),
-    ).map((item) => ({ ...item, recipeId })),
+    )
+      .filter(needs)
+      .map((item) => ({ ...item, recipeId })),
   )
 
     await ensureList(tx)
@@ -277,7 +334,7 @@ async function addRecipes(tx: Tx, recipeIds: string[]): Promise<number> {
       await tx.shoppingItemSource.upsert({
         where: { shoppingListItemId_recipeId: key },
         create: { ...key, quantity },
-        update: { quantity },
+        update: { quantity, times: { increment: 1 } },
       })
     }
   return wanted.length
@@ -298,6 +355,98 @@ export async function addRecipeToList(
 }
 
 /**
+ * Sets how many times over a recipe already on the list is wanted, and returns
+ * how many it then is: 0 when it is not on the list.
+ *
+ * What is bought stays, and counts. Going down takes from unbought lines only,
+ * and going up adds only what there is not yet enough of.
+ */
+export async function setRecipeTimes(recipeId: string, times: number): Promise<number> {
+  return db.$transaction(async (tx) => {
+    const now = (await recipesOnList(tx)).get(recipeId)
+    if (now === undefined) return 0
+
+    const groups = tally(
+      await tx.shoppingItemSource.findMany({
+        where: { recipeId, item: { listId: LIST_ID } },
+        include: { item: true },
+        orderBy: { item: { sortOrder: 'desc' } },
+      }),
+    )
+    for (const group of groups) {
+      let extra = group.times - times
+      for (const source of group.sources) {
+        if (extra <= 0) break
+        if (source.item.checked) continue
+        const off = Math.min(extra, source.times)
+        await takeOff(tx, source, off)
+        extra -= off
+      }
+    }
+    for (let step = now + 1; step <= times; step += 1) {
+      await addRecipes(tx, [recipeId], (item) => {
+        const group = groups.find(
+          (other) =>
+            other.ingredientId === item.ingredientId && unitsMerge(other.unit, item.unit),
+        )
+        return (group?.times ?? 0) < step
+      })
+    }
+    return (await recipesOnList(tx)).get(recipeId) ?? 0
+  }, SLOW)
+}
+
+/** Takes a recipe off a line some number of times, and the line too if nothing else wants it. */
+async function takeOff(tx: Tx, source: Source, times: number): Promise<void> {
+  const { item, recipeId } = source
+  const all = times >= source.times
+  if (all && (await tx.shoppingItemSource.count({ where: { shoppingListItemId: item.id } })) === 1) {
+    await tx.shoppingListItem.delete({ where: { id: item.id } })
+    return
+  }
+  const share = source.quantity === null ? null : (source.quantity * times) / source.times
+  const left = item.quantity === null || share === null ? item.quantity : item.quantity - share
+  await tx.shoppingListItem.update({
+    where: { id: item.id },
+    // Nothing left over means the others gave no amount, only a name.
+    data: { quantity: left !== null && left < 0.001 ? null : left },
+  })
+  const where = { shoppingListItemId_recipeId: { shoppingListItemId: item.id, recipeId } }
+  if (all) {
+    await tx.shoppingItemSource.delete({ where })
+    return
+  }
+  await tx.shoppingItemSource.update({
+    where,
+    data: {
+      times: source.times - times,
+      quantity: source.quantity === null || share === null ? null : source.quantity - share,
+    },
+  })
+}
+
+/** Lets planned recipes be put on the list again from their week. */
+async function unlistPlanned(tx: Tx, recipeIds: string[]): Promise<void> {
+  if (recipeIds.length === 0) return
+  // Entries typed on the board are matched by title, as when they were added.
+  const [recipes, named] = await Promise.all([
+    tx.recipe.findMany({ where: { id: { in: recipeIds } }, select: { title: true } }),
+    tx.planItem.findMany({
+      where: { recipeId: null, listedAt: { not: null } },
+      select: { id: true, name: true },
+    }),
+  ])
+  const titles = new Set(recipes.map((recipe) => titleKey(recipe.title)))
+  const typed = named.filter((item) => titles.has(titleKey(item.name)))
+  await tx.planItem.updateMany({
+    where: {
+      OR: [{ recipeId: { in: recipeIds } }, { id: { in: typed.map((item) => item.id) } }],
+    },
+    data: { listedAt: null },
+  })
+}
+
+/**
  * Takes a recipe's share back off the unbought lines, and drops the lines
  * nothing else wanted. Bought lines stay. A planned recipe taken off can be put
  * back from its week.
@@ -306,36 +455,10 @@ export async function removeRecipeFromList(recipeId: string): Promise<void> {
   await db.$transaction(async (tx) => {
     const sources = await tx.shoppingItemSource.findMany({
       where: { recipeId, item: { listId: LIST_ID, checked: false } },
-      include: { item: { include: { _count: { select: { sources: true } } } } },
+      include: { item: true },
     })
-    for (const { item, quantity } of sources) {
-      if (item._count.sources === 1) {
-        await tx.shoppingListItem.delete({ where: { id: item.id } })
-        continue
-      }
-      const left = item.quantity === null || quantity === null ? item.quantity : item.quantity - quantity
-      await tx.shoppingListItem.update({
-        where: { id: item.id },
-        // Nothing left over means the others gave no amount, only a name.
-        data: { quantity: left !== null && left < 0.001 ? null : left },
-      })
-      await tx.shoppingItemSource.delete({
-        where: { shoppingListItemId_recipeId: { shoppingListItemId: item.id, recipeId } },
-      })
-    }
-    // Entries typed on the board are matched by title, as when they were added.
-    const [recipe, named] = await Promise.all([
-      tx.recipe.findUnique({ where: { id: recipeId }, select: { title: true } }),
-      tx.planItem.findMany({
-        where: { recipeId: null, listedAt: { not: null } },
-        select: { id: true, name: true },
-      }),
-    ])
-    const typed = named.filter((item) => recipe && titleKey(item.name) === titleKey(recipe.title))
-    await tx.planItem.updateMany({
-      where: { OR: [{ recipeId }, { id: { in: typed.map((item) => item.id) } }] },
-      data: { listedAt: null },
-    })
+    for (const source of sources) await takeOff(tx, source, source.times)
+    await unlistPlanned(tx, [recipeId])
   })
 }
 
@@ -350,14 +473,23 @@ export async function addWeekToList(week: Date, now: Date): Promise<number> {
   return db.$transaction(async (tx) => {
     const [picks, progress] = await Promise.all([listWeekRecipes(week, tx), recipeProgress(tx)])
     const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed)
-    const fromPlan = new Set(picks.filter((pick) => pick.listed).map((pick) => pick.recipeId))
+    // How many of what is on the list no planned entry accounts for yet.
+    const spare = new Map(
+      [...progress].flatMap(([id, { state, times }]) =>
+        state === 'unbought' ? [[id, times] as const] : [],
+      ),
+    )
+    for (const { recipeId, listed } of picks) {
+      if (listed && recipeId !== null) spare.set(recipeId, (spare.get(recipeId) ?? 0) - 1)
+    }
 
     const adding: string[] = []
     for (const { recipeId } of fresh) {
       if (recipeId === null) continue
-      if (progress.get(recipeId) === 'unbought' && !fromPlan.has(recipeId)) {
-        // That one is this one. A second helping in the same week still counts.
-        fromPlan.add(recipeId)
+      const left = spare.get(recipeId) ?? 0
+      if (left > 0) {
+        // That one is this one. Planned more often than it is listed still counts.
+        spare.set(recipeId, left - 1)
         continue
       }
       adding.push(recipeId)
@@ -431,14 +563,83 @@ export async function clearCheckedItems(): Promise<number> {
 }
 
 /**
- * Where a line is found in the store. Read from its name each time rather than
+ * Empties the list, bought or not. Planned recipes still being shopped for can be
+ * put back from their week, as when they are taken off one at a time.
+ */
+export async function clearList(): Promise<number> {
+  return db.$transaction(async (tx) => {
+    await unlistPlanned(tx, [...(await recipesOnList(tx)).keys()])
+    const { count } = await tx.shoppingListItem.deleteMany({ where: { listId: LIST_ID } })
+    return count
+  }, SLOW)
+}
+
+/**
+ * Moves a line to just after another, or first when `afterId` is null. With an
+ * `aisle` it is placed in that section of the aisle view, which is remembered
+ * for whatever the line is called. False when either line is gone.
+ */
+export async function moveItem(
+  itemId: string,
+  afterId: string | null,
+  aisle: string | null,
+): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const [items, placed] = await Promise.all([
+      tx.shoppingListItem.findMany({
+        where: { listId: LIST_ID },
+        include: { ingredient: true },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      listPlacements(tx),
+    ])
+    const lines = items.map((item) => ({
+      id: item.id,
+      name: item.ingredient?.name ?? item.manualText ?? '',
+      category: aisleOf(item, placed),
+      aisleOrder: item.aisleOrder,
+      sortOrder: item.sortOrder,
+    }))
+    const line = lines.find((row) => row.id === itemId)
+    if (!line || (afterId !== null && !lines.some((row) => row.id === afterId))) return false
+
+    if (aisle !== null && aisle !== (line.category ?? UNPLACED)) {
+      const name = normalizeIngredientName(line.name)
+      await tx.aislePlacement.upsert({ where: { name }, create: { name, aisle }, update: { aisle } })
+    }
+    const before = new Map(lines.map((row) => [row.id, row]))
+    for (const [index, row] of moveLine(lines, itemId, afterId, aisle).entries()) {
+      const was = before.get(row.id)!
+      const sortOrder = aisle === null ? index : was.sortOrder
+      if (was.sortOrder === sortOrder && was.aisleOrder === row.aisleOrder) continue
+      await tx.shoppingListItem.update({
+        where: { id: row.id },
+        data: { sortOrder, aisleOrder: row.aisleOrder },
+      })
+    }
+    return true
+  }, SLOW)
+}
+
+/** Sections things were moved to by hand, by normalized name. */
+export async function listPlacements(tx: Tx = db): Promise<Map<string, string>> {
+  const rows = await tx.aislePlacement.findMany()
+  return new Map(rows.map((row) => [row.name, row.aisle]))
+}
+
+/**
+ * Where a line is found in the store: where it was last moved to by hand, or
+ * else a guess. Read from its name each time rather than
  * from the ingredient's saved category, which was guessed once when it was
  * created, and so that typed lines are placed too.
  */
-export function aisleOf(item: {
-  manualText: string | null
-  ingredient: { name: string; category: string | null } | null
-}): string | null {
-  const name = item.ingredient?.name ?? item.manualText ?? ''
-  return categorize(normalizeIngredientName(name)) ?? item.ingredient?.category ?? null
+export function aisleOf(
+  item: {
+    manualText: string | null
+    ingredient: { name: string; category: string | null } | null
+  },
+  placed: Map<string, string>,
+): string | null {
+  const name = normalizeIngredientName(item.ingredient?.name ?? item.manualText ?? '')
+  return placed.get(name) ?? categorize(name) ?? item.ingredient?.category ?? null
 }

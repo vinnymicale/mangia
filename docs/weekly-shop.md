@@ -46,7 +46,10 @@ adds the new one.
 - Sale prices show while the flyer is running, and go when it ends.
 
 Quantities are what the recipes are written for. Servings set on the plan do
-not scale them.
+not scale them; to shop for more, use **+** beside **On the list** on the recipe.
+
+**Clear list** empties it, bought or not. The week's recipes that were still
+being shopped for can then be added again.
 
 ## Where the flyer comes from
 

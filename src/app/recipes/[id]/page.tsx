@@ -106,7 +106,7 @@ export default async function RecipePage({
               </Link>
               <AddToList
                 recipe={{ id: recipe.id, title: recipe.title }}
-                onList={(await recipesOnList()).has(recipe.id)}
+                onList={(await recipesOnList()).get(recipe.id) ?? 0}
               />
               <Link
                 href={`/recipes/${recipe.id}/edit`}

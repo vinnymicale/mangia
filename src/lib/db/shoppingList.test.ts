@@ -195,6 +195,7 @@ describe('the shopping list', () => {
     await db.planItem.deleteMany()
     await db.recipe.deleteMany()
     await db.pantryStaple.deleteMany()
+    await db.aislePlacement.deleteMany()
   })
 
   it('keeps everything in the order it was added, typed or not', async () => {
@@ -236,7 +237,7 @@ describe('the shopping list', () => {
     const id = await recipe('A', [ing('kale', 1, 'cup')])
     expect(await addRecipeToList(id)).toBe('added')
     expect(await addRecipeToList(id)).toBe('already')
-    expect([...(await recipesOnList())]).toEqual([id])
+    expect([...(await recipesOnList())]).toEqual([[id, 1]])
     await check('kale')
     expect((await recipesOnList()).size).toBe(0)
     expect(await addRecipeToList(id)).toBe('added')
@@ -252,6 +253,74 @@ describe('the shopping list', () => {
     await check('milk')
     await removeRecipeFromList(a)
     expect(await lines()).toEqual(['0.25 cup flour', '1 cup milk x', 'dates'])
+  })
+
+  it('makes a recipe more than once, and back again', async () => {
+    const { addRecipeToList, setRecipeTimes, recipesOnList, removeRecipeFromList } = await load()
+    const a = await recipe('A', [ing('flour', 2, 'cup'), ing('honey', null, null)])
+    expect(await setRecipeTimes(a, 2)).toBe(0)
+    await addRecipeToList(a)
+    await addRecipeToList(await recipe('B', [ing('flour', 4, 'tablespoon')]))
+    expect(await setRecipeTimes(a, 3)).toBe(3)
+    expect(await lines()).toEqual(['6.25 cup flour', 'honey'])
+    expect((await recipesOnList()).get(a)).toBe(3)
+    expect(await setRecipeTimes(a, 1)).toBe(1)
+    expect(await lines()).toEqual(['2.25 cup flour', 'honey'])
+    await setRecipeTimes(a, 2)
+    await removeRecipeFromList(a)
+    expect(await lines()).toEqual(['0.25 cup flour'])
+  })
+
+  it('counts what is bought when the number changes, and never buys it twice', async () => {
+    const { addRecipeToList, setRecipeTimes } = await load()
+    const a = await recipe('A', [ing('kale', 1, 'cup'), ing('leek', 1, null)])
+    await addRecipeToList(a)
+    await check('kale')
+    expect(await setRecipeTimes(a, 2)).toBe(2)
+    expect(await lines()).toEqual(['1 cup kale x', '2 leek', '1 cup kale'])
+    await check('kale')
+    // Both lots of kale are in the basket, so down and up again wants no more.
+    expect(await setRecipeTimes(a, 1)).toBe(1)
+    expect(await lines()).toEqual(['1 cup kale x', '1 leek', '1 cup kale x'])
+    expect(await setRecipeTimes(a, 2)).toBe(2)
+    expect(await lines()).toEqual(['1 cup kale x', '2 leek', '1 cup kale x'])
+  })
+
+  it('moves a line, and adds new ones after it', async () => {
+    const { addManualItem, moveItem, getShoppingList } = await load()
+    for (const name of ['One', 'Two', 'Three']) await addManualItem({ name })
+    const [one, two, three] = await getShoppingList()
+    expect(await moveItem(three.id, null, null)).toBe(true)
+    expect(await moveItem(one.id, two.id, null)).toBe(true)
+    await addManualItem({ name: 'Four' })
+    expect(await lines()).toEqual(['Three', 'Two', 'One', 'Four'])
+    expect(await moveItem('gone', null, null)).toBe(false)
+    expect(await moveItem(one.id, 'gone', null)).toBe(false)
+  })
+
+  it('arranges the aisles apart from the order added, and remembers a section', async () => {
+    const { addManualItem, moveItem, getShoppingList, aisleOf, listPlacements, clearList } = await load()
+    const { groupByAisle, inAisleOrder } = await import('@/lib/list-shared')
+    const aisles = async () => {
+      const placed = await listPlacements()
+      const rows = (await getShoppingList()).map((item) => ({
+        name: item.manualText!, category: aisleOf(item, placed), aisleOrder: item.aisleOrder,
+      }))
+      return groupByAisle(inAisleOrder(rows)).map(([aisle, group]) => [aisle, ...group.map((row) => row.name)])
+    }
+    for (const name of ['Oat milk', 'Candles', 'Red apples', 'Whole milk']) await addManualItem({ name })
+    const [oat, candles, apples, whole] = await getShoppingList()
+    await moveItem(whole.id, null, 'Dairy & Eggs')
+    await moveItem(candles.id, apples.id, 'Produce')
+    expect(await aisles()).toEqual([['Produce', 'Red apples', 'Candles'], ['Dairy & Eggs', 'Whole milk', 'Oat milk']])
+    expect(await lines()).toEqual(['Oat milk', 'Candles', 'Red apples', 'Whole milk'])
+    // Moving within its own section is not a decision about where it is kept.
+    expect([...(await listPlacements())]).toEqual([['candles', 'Produce']])
+    await moveItem(oat.id, null, 'Bakery')
+
+    await clearList()
+    for (const name of ['Bagels', 'CANDLES', 'Oat milk']) await addManualItem({ name })
+    expect(await aisles()).toEqual([['Produce', 'CANDLES'], ['Bakery', 'Bagels', 'Oat milk']])
   })
 
   it('says so when a line to check has already gone', async () => {
@@ -284,10 +353,10 @@ describe('the shopping list', () => {
   it('places lines in the store by name, whatever was saved', async () => {
     const { aisleOf } = await load()
     const known = (name: string, category: string | null) => ({ manualText: null, ingredient: { name, category } })
-    expect(aisleOf(known('dried oregano', 'Produce'))).toBe('Spices')
-    expect(aisleOf(known('nduja', 'Meat & Seafood'))).toBe('Meat & Seafood')
-    expect(aisleOf({ manualText: 'Paper Towels', ingredient: null })).toBe('Household')
-    expect(aisleOf({ manualText: 'Candles', ingredient: null })).toBeNull()
+    expect(aisleOf(known('dried oregano', 'Produce'), new Map())).toBe('Spices')
+    expect(aisleOf(known('nduja', 'Meat & Seafood'), new Map())).toBe('Meat & Seafood')
+    expect(aisleOf({ manualText: 'Paper Towels', ingredient: null }, new Map())).toBe('Household')
+    expect(aisleOf({ manualText: 'Candles', ingredient: null }, new Map())).toBeNull()
   })
 
   describe('from a week’s plan', () => {
@@ -312,6 +381,31 @@ describe('the shopping list', () => {
       await plan('b', null)
       expect(await addWeekToList(WEEK, NOW)).toBe(1)
       expect(await lines()).toEqual(['1 corn'])
+    })
+
+    it('counts a recipe made twice as both times it is planned', async () => {
+      const { addRecipeToList, setRecipeTimes, addWeekToList } = await load()
+      const a = await recipe('A', [ing('kale', 1, 'cup')])
+      await addRecipeToList(a)
+      await setRecipeTimes(a, 2)
+      await plan('A', a)
+      expect(await addWeekToList(WEEK, NOW)).toBe(0)
+      await plan('A', a)
+      expect(await addWeekToList(WEEK, NOW)).toBe(0)
+      await plan('A', a)
+      expect(await addWeekToList(WEEK, NOW)).toBe(1)
+      expect(await lines()).toEqual(['3 cup kale'])
+    })
+
+    it('empties the whole list, and can fill it from the week again', async () => {
+      const { addManualItem, addWeekToList, clearList } = await load()
+      await plan('A', await recipe('A', [ing('kale', 1, 'cup'), ing('leek', 1, null)]))
+      await addWeekToList(WEEK, NOW)
+      await addManualItem({ name: 'Foil' })
+      await check('kale')
+      expect(await clearList()).toBe(3)
+      expect(await lines()).toEqual([])
+      expect(await addWeekToList(WEEK, NOW)).toBe(1)
     })
 
     it('does not double a recipe already added from its own page', async () => {

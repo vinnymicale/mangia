@@ -1,6 +1,6 @@
 import { BackLink } from '@/components/ui'
 import { PrintButton } from '@/components/PrintButton'
-import { groupByAisle, toListView } from '@/lib/list-shared'
+import { groupByAisle, inAisleOrder, toListView } from '@/lib/list-shared'
 import { formatQuantity } from '@/lib/utils'
 import { getListLines } from '../lines'
 
@@ -19,7 +19,7 @@ export default async function PrintListPage({
   // Nobody needs paper to tell them about what is already bought.
   const left = lines.filter((line) => !line.checked)
   const bought = lines.length - left.length
-  const groups = view === 'aisle' ? groupByAisle(left) : [[null, left] as const]
+  const groups = view === 'aisle' ? groupByAisle(inAisleOrder(left)) : [[null, left] as const]
 
   return (
     <div className="print-card">
@@ -37,7 +37,7 @@ export default async function PrintListPage({
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <p className="text-[13px] text-(--color-ink-2)">
-            {view === 'aisle' ? 'Grouped by aisle.' : 'In the order added.'}
+            {view === 'aisle' ? 'Grouped by aisle.' : 'In the order of your list.'}
             {bought > 0 && ` ${bought} already checked off, so not printed.`}
           </p>
           <PrintButton />

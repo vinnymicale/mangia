@@ -86,11 +86,18 @@ export interface ExportedFlyerMatch {
   decidedBy: string
 }
 
+/** A section of the store something was moved to by hand. */
+export interface ExportedAisle {
+  name: string
+  aisle: string
+}
+
 export interface ExportDocument {
   mangia: { version: number; exportedAt?: string }
   recipes: ExportedRecipe[]
   ingredients?: ExportedIngredientNutrition[]
   flyerMatches?: ExportedFlyerMatch[]
+  aisles?: ExportedAisle[]
   /** Planning and diet settings only. Keys and credentials never leave. */
   settings?: Record<string, string>
 }
@@ -207,6 +214,7 @@ export async function exportAll(): Promise<ExportDocument> {
     recipes: rows.map(serialize),
     ingredients: await exportIngredientNutrition(),
     flyerMatches: await exportFlyerMatches(),
+    aisles: await db.aislePlacement.findMany({ orderBy: { name: 'asc' } }),
     settings: await getSettings(EXPORTED_SETTINGS),
   }
 }
@@ -334,6 +342,7 @@ export async function importRecipeDocument(doc: ExportDocument): Promise<ImportR
 
   if (Array.isArray(doc.ingredients)) await importIngredientNutrition(doc.ingredients)
   if (Array.isArray(doc.flyerMatches)) await importFlyerMatches(doc.flyerMatches)
+  if (Array.isArray(doc.aisles)) await importAisles(doc.aisles)
   if (doc.settings !== null && typeof doc.settings === 'object') await importSettings(doc.settings)
 
   return { imported: ids.length, skipped, ids }
@@ -371,6 +380,21 @@ async function importFlyerMatches(entries: unknown[]): Promise<void> {
       create: { store, externalId, ingredientId, verdict, decidedBy },
       update: {},
     })
+  }
+}
+
+const AisleSchema = z.object({
+  name: z.string().transform(normalizeIngredientName).pipe(z.string().min(1)),
+  aisle: z.string().trim().min(1),
+})
+
+/** Restores where things were moved to, keeping any choice made here since. */
+async function importAisles(entries: unknown[]): Promise<void> {
+  for (const entry of entries) {
+    const parsed = AisleSchema.safeParse(entry)
+    if (!parsed.success) continue
+    const { name, aisle } = parsed.data
+    await db.aislePlacement.upsert({ where: { name }, create: { name, aisle }, update: {} })
   }
 }
 

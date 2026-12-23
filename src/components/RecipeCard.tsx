@@ -25,8 +25,11 @@ export interface RecipeCardProps {
    * is hard to rank a grid of cards by at a glance.
    */
   coverage?: number
-  /** Whether it is on the shopping list. Given at all, the card gets a button for it. */
-  onList?: boolean
+  /**
+   * How many times over it is on the shopping list, 0 for not at all. Given at
+   * all, the card gets a button for it.
+   */
+  onList?: number
 }
 
 export function RecipeCard({
@@ -98,7 +101,7 @@ export function RecipeCard({
           className={cn(
             'mt-auto flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-(--color-border) pt-[11px] text-xs text-(--color-ink-2)',
             // Room for the button laid over the end of this row.
-            onList !== undefined && 'min-h-[37px] pr-28',
+            onList !== undefined && (onList > 0 ? 'min-h-[37px] pr-44' : 'min-h-[37px] pr-28'),
           )}
         >
           <span className="flex items-center gap-1.5">

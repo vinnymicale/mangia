@@ -212,6 +212,8 @@ model ShoppingListItem {
   manualText   String?
   note         String?
   sortOrder    Int     @default(0)
+  /// Place in the aisle view once anything there is dragged. Null comes last.
+  aisleOrder   Int?
 
   list       ShoppingList         @relation(fields: [listId], references: [id], onDelete: Cascade)
   ingredient Ingredient?          @relation(fields: [ingredientId], references: [id])
@@ -220,11 +222,20 @@ model ShoppingListItem {
   @@index([listId])
 }
 
+/// The section of the store something was moved to by hand, by normalized name.
+/// Typed lines have no ingredient, so this is not a column on Ingredient.
+model AislePlacement {
+  name  String @id
+  aisle String
+}
+
 model ShoppingItemSource {
   shoppingListItemId String
   recipeId           String
   /// This recipe's share of the line, in the line's unit. Null when it gave none.
   quantity           Float?
+  /// How many times over the recipe is counted in that share.
+  times              Int    @default(1)
 
   item   ShoppingListItem @relation(fields: [shoppingListItemId], references: [id], onDelete: Cascade)
   recipe Recipe           @relation(fields: [recipeId], references: [id], onDelete: Cascade)

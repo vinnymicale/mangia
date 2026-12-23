@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { emptyList } from './empty-list'
 
 // The e2e database persists across runs, so each test seeds uniquely-titled
@@ -188,4 +188,138 @@ test('a tick made while the page is refreshing stays', async ({ page }) => {
 test('an old list address leads to the list', async ({ page }) => {
   await page.goto('/lists/some-old-id')
   await expect(page).toHaveURL(/\/list$/)
+})
+
+test('makes a recipe twice from beside "On the list"', async ({ page, request }) => {
+  const id = `twice-${Date.now()}`
+  const [pancakes] = await seed(request, id)
+  await page.goto(`/recipes/${pancakes}`)
+  await page.getByRole('button', { name: 'Add to list' }).click()
+  const times = page.getByRole('group', { name: `Times to make Pancakes ${id}` })
+  await expect(times).toHaveText('1×')
+  await expect(times.getByRole('button', { name: /fewer/ })).toBeDisabled()
+  const more = times.getByRole('button', { name: /one more/ })
+  await more.click()
+  await more.click()
+  await expect(times).toHaveText('3×')
+  await times.getByRole('button', { name: /fewer/ }).click()
+  await page.waitForLoadState('networkidle')
+  await expect(times).toHaveText('2×')
+
+  await page.goto('/list')
+  await expect(line(page, `flour ${id}`)).toContainText('4 cup')
+  await expect(page.getByRole('list', { name: 'Recipes on the list' })).toContainText('×2')
+  // Seen from a card as well.
+  await page.goto(`/?tag=${id}`)
+  await expect(times).toHaveText('2×')
+})
+
+test('clears the whole list, once sure', async ({ page }) => {
+  await page.goto('/list')
+  for (const name of ['Foil', 'Twine']) await add(page, name)
+  await page.getByRole('button', { name: 'Clear list' }).click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(line(page, 'Foil')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear list' }).click()
+  await page.getByRole('button', { name: 'Remove all 2 items' }).click()
+  await expect(page.getByText('The list is empty.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('The list is empty.')).toBeVisible()
+})
+
+/** Drags a row's handle to the upper or lower part of whatever `to` finds once the drag is on. */
+async function dragTo(page: Page, name: string, to: Locator, part: 'top' | 'bottom') {
+  const from = (await page.getByRole('button', { name: `Move ${name}`, exact: true }).boundingBox())!
+  const x = from.x + from.width / 2
+  await page.mouse.move(x, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, from.y + from.height / 2 + 10)
+  await expect(to).toBeVisible()
+  // Clear of the edges, where the page scrolls by itself.
+  await to.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  const box = (await to.boundingBox())!
+  await page.mouse.move(x, part === 'top' ? box.y + 3 : box.y + box.height - 3, { steps: 5 })
+  await page.waitForTimeout(100)
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/list/order') && r.ok())
+  await page.mouse.up()
+  await saved
+}
+
+test('drags lines up and down, and the order stays', async ({ page }) => {
+  await page.goto('/list')
+  for (const name of ['Foil', 'Twine', 'Tape']) await add(page, name)
+  const items = page.getByRole('list', { name: 'Items' }).getByRole('listitem')
+  await dragTo(page, 'Tape', line(page, 'Foil'), 'top')
+  await expect(items).toHaveText(['Tape', 'Foil', 'Twine'])
+  await dragTo(page, 'Tape', line(page, 'Foil'), 'bottom')
+  await expect(items).toHaveText(['Foil', 'Tape', 'Twine'])
+  // The handle alone moves it; nothing was ticked.
+  await expect(page.getByRole('status')).toHaveText('0 of 3 in the basket')
+  await page.reload()
+  await expect(items).toHaveText(['Foil', 'Tape', 'Twine'])
+})
+
+test('drags a line to another aisle, even an empty one, and it is remembered', async ({ page, request }) => {
+  const odd = `Gadget ${Date.now()}`
+  await page.goto('/list?view=aisle')
+  for (const name of ['Red apples', odd, 'Whole milk', 'Oat milk']) await add(page, name)
+  const aisle = (name: string) => page.getByRole('region', { name, exact: true })
+  await expect(aisle('Other').getByRole('listitem')).toHaveText([odd])
+
+  await dragTo(page, odd, line(page, 'Whole milk'), 'bottom')
+  await expect(aisle('Dairy & Eggs').getByRole('listitem')).toHaveText(['Whole milk', odd, 'Oat milk'])
+  await expect(aisle('Other')).toHaveCount(0)
+  await dragTo(page, odd, aisle('Frozen'), 'bottom')
+  await expect(aisle('Frozen').getByRole('listitem')).toHaveText([odd])
+  await page.reload()
+  await expect(aisle('Frozen').getByRole('listitem')).toHaveText([odd])
+
+  // The order as added is its own.
+  await page.getByRole('button', { name: 'As added' }).click()
+  await expect(page.getByRole('list', { name: 'Items' }).getByRole('listitem'))
+    .toHaveText(['Red apples', odd, 'Whole milk', 'Oat milk'])
+
+  await emptyList(request)
+  await page.goto('/list?view=aisle')
+  await add(page, odd)
+  await expect(aisle('Frozen').getByRole('listitem')).toHaveText([odd])
+})
+
+test('a row stays under the pointer as empty aisles appear', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 })
+  await page.goto('/list?view=aisle')
+  for (const name of ['Paper towels', 'Red apples']) await add(page, name)
+  const handle = page.getByRole('button', { name: 'Move Paper towels' })
+  const before = (await handle.boundingBox())!
+  await page.mouse.move(before.x + 20, before.y + 15)
+  await page.mouse.down()
+  await page.mouse.move(before.x + 20, before.y + 8, { steps: 3 })
+  await expect(page.getByRole('region', { name: 'Frozen' })).toBeVisible()
+  expect(Math.abs((await handle.boundingBox())!.y - before.y)).toBeLessThan(3)
+  // Escape calls it off.
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(page.getByRole('region', { name: 'Frozen' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Household' }).getByRole('listitem')).toHaveText(['Paper towels'])
+})
+
+test('moves a line with the arrow keys, on into the next aisle', async ({ page }) => {
+  await page.goto('/list?view=aisle')
+  for (const name of ['Whole milk', 'Oat milk']) await add(page, name)
+  const handle = page.getByRole('button', { name: 'Move Whole milk' })
+  const first = page.waitForResponse((r) => r.url().endsWith('/api/list/order') && r.ok())
+  await handle.press('ArrowDown')
+  await first
+  const dairy = page.getByRole('region', { name: 'Dairy & Eggs' }).getByRole('listitem')
+  await expect(dairy).toHaveText(['Oat milk', 'Whole milk'])
+  await expect(handle).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('region', { name: 'Bakery' }).getByRole('listitem')).toHaveText(['Whole milk'])
+  await expect(handle).toBeFocused()
+  // Remembered from now on, so wait for the milk to be back where it belongs.
+  const back = page.waitForResponse((r) =>
+    r.url().endsWith('/api/list/order') && r.request().postDataJSON().aisle === 'Dairy & Eggs' && r.ok())
+  await page.keyboard.press('ArrowUp')
+  await back
+  await expect(dairy).toHaveText(['Oat milk', 'Whole milk'])
 })

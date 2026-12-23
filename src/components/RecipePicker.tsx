@@ -44,7 +44,11 @@ function findRecipes(recipes: PickableRecipe[], query: string, filters: RecipeFi
 }
 
 /** Finds recipes to put on the shopping list, without showing the whole library. */
-export function RecipePicker({ recipes, onList }: { recipes: PickableRecipe[]; onList: string[] }) {
+export function RecipePicker({ recipes, onList }: {
+  recipes: PickableRecipe[]
+  /** How many times over each recipe on the list is wanted, by id. */
+  onList: Record<string, number>
+}) {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<RecipeFilterValue>({ tag: '', sort: 'recent', maxMinutes: '' })
   const [shown, setShown] = useState(PAGE)
@@ -101,7 +105,7 @@ export function RecipePicker({ recipes, onList }: { recipes: PickableRecipe[]; o
                   <p className="tnum text-xs text-(--color-ink-2)">{formatMinutes(recipe.minutes)}</p>
                 )}
               </div>
-              <AddToList recipe={recipe} onList={onList.includes(recipe.id)} compact />
+              <AddToList recipe={recipe} onList={onList[recipe.id] ?? 0} compact />
             </li>
           ))}
         </ul>

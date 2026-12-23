@@ -353,3 +353,21 @@ describe('settings in a backup', () => {
     expect(config.llm.apiKey).toBe('sk-very-secret')
   })
 })
+
+describe('aisles in a backup', () => {
+  it('carries where things were moved to, and fills gaps only', async () => {
+    const { db } = await import('./client')
+    const { exportAll, importRecipeDocument } = await import('./transfer')
+    await db.aislePlacement.create({ data: { name: 'tahini', aisle: 'Produce' } })
+    const doc = JSON.parse(JSON.stringify(await exportAll()))
+    expect(doc.aisles).toEqual([{ name: 'tahini', aisle: 'Produce' }])
+
+    await db.aislePlacement.update({ where: { name: 'tahini' }, data: { aisle: 'Pantry' } })
+    await importRecipeDocument({
+      ...doc, recipes: [], aisles: [...doc.aisles, { name: ' Miso ', aisle: 'Dairy & Eggs' }, { name: 3 }],
+    })
+    expect(await db.aislePlacement.findMany({ orderBy: { name: 'asc' } })).toEqual([
+      { name: 'miso', aisle: 'Dairy & Eggs' }, { name: 'tahini', aisle: 'Pantry' },
+    ])
+  })
+})

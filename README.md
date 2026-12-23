@@ -254,7 +254,9 @@ lifts the limit.
 - **List** — the one shopping list, kept going from week to week. Type things
   in, use **Add to list** on any recipe or its card, or fill it from a week's
   plan. Ingredients merge across recipes, and staples are left off. Checked
-  items are crossed out until you clear them. Show it as added or by aisle, and
+  items are crossed out until you clear them. Use − and + beside **On the list**
+  to make a recipe more than once. Drag a line by its handle to reorder it, or
+  into another aisle, which is remembered. Show it as added or by aisle, and
   **Export** prints it in that order.
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.

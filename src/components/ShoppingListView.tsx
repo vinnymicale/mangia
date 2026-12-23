@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Printer, X } from 'lucide-react'
+import { GripVertical, Printer, Trash2, X } from 'lucide-react'
 import { PageTitle, button, card, field } from '@/components/ui'
-import { groupByAisle, type ListView } from '@/lib/list-shared'
+import { useRowDrag } from '@/components/useRowDrag'
+import { UNPLACED, groupByAisle, inAisleOrder, moveLine, type ListView } from '@/lib/list-shared'
 import { cn, formatQuantity } from '@/lib/utils'
 
 export interface ShoppingItemView {
@@ -16,6 +17,8 @@ export interface ShoppingItemView {
   checked: boolean
   /** Section of the store, or null when it is anyone's guess. */
   category: string | null
+  /** Its place in the aisle view, once anything there has been moved. */
+  aisleOrder: number | null
   sourceTitles: string[]
   sale: SaleView | null
 }
@@ -44,7 +47,7 @@ export function ShoppingListView({
 }: {
   items: ShoppingItemView[]
   /** Recipes with something still to buy. */
-  recipes: { id: string; title: string }[]
+  recipes: { id: string; title: string; times: number }[]
   initialView: ListView
 }) {
   const router = useRouter()
@@ -54,6 +57,14 @@ export function ShoppingListView({
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
+  // Clearing everything asks first: there is no getting it back.
+  const [confirming, setConfirming] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+  // Moves not saved yet, and the last of them, so they are saved in order.
+  const [moving, setMoving] = useState(0)
+  const unsaved = useRef(0)
+  const lastMove = useRef<Promise<void>>(Promise.resolve())
+  const refocus = useRef<string | null>(null)
   const [saleOnly, setSaleOnly] = useState(false)
   const [pending, startTransition] = useTransition()
 
@@ -62,10 +73,13 @@ export function ShoppingListView({
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
 
   // Rows are kept here so a tap shows at once, and replaced whenever the
-  // server sends the list again.
+  // server sends the list again. Not during a move: that copy may be from before
+  // it, and another is asked for once it is saved.
   if (seen !== items) {
     setSeen(items)
-    setRows(items.map((row) => ({ ...row, checked: ticked[row.id] ?? row.checked })))
+    if (moving === 0) {
+      setRows(items.map((row) => ({ ...row, checked: ticked[row.id] ?? row.checked })))
+    }
   }
 
   // Two people shop from this. Coming back to the page picks up what the other
@@ -79,6 +93,17 @@ export function ShoppingListView({
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [router])
+
+  // A row moved to another section by key is drawn anew, and loses the focus.
+  useLayoutEffect(() => {
+    if (refocus.current === null) return
+    document.getElementById(`move-${refocus.current}`)?.focus()
+    refocus.current = null
+  })
+
+  const drag = useRowDrag((id, { section, afterId }) =>
+    move(id, afterId, section === '' ? null : section),
+  )
 
   const saleCount = rows.filter((row) => row.sale !== null).length
   // The filter's button goes when nothing is on sale, so it stops applying too.
@@ -96,22 +121,91 @@ export function ShoppingListView({
   }
 
   /**
-   * Removes the checked rows for good. Unlike toggle() this is not optimistic:
+   * Shows a move at once, then saves it. Moves are saved one after another, as
+   * each says which row it goes after.
+   */
+  function move(id: string, afterId: string | null, aisle: string | null) {
+    const next = moveLine(rows, id, afterId, aisle)
+    const same = next.every(
+      (row, index) =>
+        row.id === rows[index].id && (row.category ?? UNPLACED) === (rows[index].category ?? UNPLACED),
+    )
+    if (same && inAisleOrder(next).every((row, index) => row.id === inAisleOrder(rows)[index].id)) return
+
+    const before = rows
+    setRows(next)
+    setError(null)
+    unsaved.current += 1
+    setMoving((count) => count + 1)
+    lastMove.current = lastMove.current.then(async () => {
+      try {
+        const response = await fetch('/api/list/order', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ itemId: id, afterId, aisle }),
+        })
+        // 404 is a row cleared from the other phone; the refresh takes it away.
+        if (!response.ok && response.status !== 404) throw new Error()
+      } catch {
+        // Only the order goes back: rows may have been checked meanwhile.
+        const was = new Map(before.map((row, index) => [row.id, { ...row, index }]))
+        const place = (row: ShoppingItemView) => was.get(row.id)?.index ?? before.length
+        setRows((current) =>
+          current
+            .map((row) => {
+              const old = was.get(row.id)
+              return old ? { ...row, category: old.category, aisleOrder: old.aisleOrder } : row
+            })
+            .sort((a, b) => place(a) - place(b)),
+        )
+        setError('Could not save that move.')
+      }
+      unsaved.current -= 1
+      setMoving((count) => count - 1)
+      if (unsaved.current === 0) router.refresh()
+    })
+  }
+
+  /** One place up or down, on into the next section at the end of one. */
+  function nudge(row: ShoppingItemView, by: -1 | 1) {
+    const sections: [string | null, ShoppingItemView[]][] =
+      view === 'aisle' ? groupByAisle(inAisleOrder(visible), true) : [[null, visible]]
+    const at = sections.findIndex(([, group]) => group.some((other) => other.id === row.id))
+    const [aisle, group] = sections[at]
+    const index = group.findIndex((other) => other.id === row.id)
+    const next = index + by
+    let place = `${next + 1} of ${group.length}`
+    if (next >= 0 && next < group.length) {
+      move(row.id, by === 1 ? group[next].id : (group[next - 1]?.id ?? null), aisle)
+    } else {
+      const neighbour = sections[at + by]
+      if (neighbour === undefined) return
+      const [name, others] = neighbour
+      move(row.id, by === 1 ? null : (others.at(-1)?.id ?? null), name)
+      place = `${name}, ${by === 1 ? 1 : others.length + 1} of ${others.length + 1}`
+    }
+    refocus.current = row.id
+    setAnnouncement(`${row.name} moved to ${place}`)
+  }
+
+  /**
+   * Removes the checked rows, or every row, for good. Unlike toggle() this is not optimistic:
    * it throws work away, so the rows stay put until the server confirms rather
    * than vanishing and reappearing if the write failed.
    */
-  async function clearChecked() {
+  async function clear(all: boolean) {
     setError(null)
     setClearing(true)
     try {
-      const response = await fetch('/api/list/items', { method: 'DELETE' })
+      const response = await fetch(`/api/list/items${all ? '?all=1' : ''}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
-      setRows((current) => current.filter((row) => !row.checked))
+      setRows((current) => (all ? [] : current.filter((row) => !row.checked)))
       // It clears what anyone has checked, which may be more than showed here.
       router.refresh()
     } catch {
       setError('Could not clear those items.')
     } finally {
+      setConfirming(false)
       setClearing(false)
     }
   }
@@ -184,12 +278,41 @@ export function ShoppingListView({
     }
   }
 
-  const line = (row: ShoppingItemView) => {
+  const line = (row: ShoppingItemView, index: number) => {
     const source = row.sourceTitles.join(', ')
+    const { target } = drag
+    const here = target !== null && target.section === (view === 'aisle' ? (row.category ?? UNPLACED) : '')
     return (
-      <li key={row.id}>
+      <li
+        key={row.id}
+        data-row={row.id}
+        className={cn(
+          'flex items-stretch',
+          drag.dragging === row.id && 'opacity-40',
+          // The line showing where a dragged row would land.
+          here && target.afterId === row.id && 'shadow-[inset_0_-2px_0_var(--color-accent)]',
+          here && target.afterId === null && index === 0 && 'shadow-[inset_0_2px_0_var(--color-accent)]',
+        )}
+      >
+        {/* Outside the label, so a drag never ticks the box. Only the handle
+            takes the finger; anywhere else on the row still scrolls. */}
+        <button
+          type="button"
+          id={`move-${row.id}`}
+          aria-label={`Move ${row.name}`}
+          title="Drag to move, or use the up and down arrow keys"
+          onPointerDown={(event) => drag.start(event, row.id)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+            event.preventDefault()
+            nudge(row, event.key === 'ArrowUp' ? -1 : 1)
+          }}
+          className="flex w-10 shrink-0 cursor-grab touch-none items-center justify-end pr-1 text-(--color-ink-2)/60 select-none hover:text-(--color-ink)"
+        >
+          <GripVertical className="size-4" aria-hidden />
+        </button>
         {/* A full-width row: in a shop this is tapped one-handed. */}
-        <label className="flex cursor-pointer items-center gap-x-3.5 gap-y-0.5 px-6 py-2.5 transition-colors hover:bg-(--color-accent-soft) max-sm:flex-wrap max-sm:px-4">
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-x-3.5 gap-y-0.5 py-2.5 pr-6 pl-2 transition-colors hover:bg-(--color-accent-soft) max-sm:flex-wrap max-sm:pr-4">
           <input
             type="checkbox"
             className="size-[18px] shrink-0 cursor-pointer"
@@ -291,6 +414,7 @@ export function ShoppingListView({
                 >
                   <Link href={`/recipes/${recipe.id}`} className="py-1 font-serif text-xs font-medium italic">
                     {recipe.title}
+                    {recipe.times > 1 && ` ×${recipe.times}`}
                   </Link>
                   <button
                     type="button"
@@ -348,25 +472,86 @@ export function ShoppingListView({
               {checked > 0 && (
                 <button
                   type="button"
-                  onClick={() => void clearChecked()}
+                  onClick={() => void clear(false)}
                   disabled={clearing}
                   className={button({ variant: 'ghost', size: 'sm' })}
                 >
-                  {clearing ? 'Clearing…' : `Clear ${checked} checked`}
+                  {clearing && !confirming ? 'Clearing…' : `Clear ${checked} checked`}
+                </button>
+              )}
+              {confirming ? (
+                <span className="inline-flex items-center gap-1 sm:ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => void clear(true)}
+                    disabled={clearing}
+                    className={cn(
+                      button({ size: 'sm' }),
+                      'bg-(--color-alert) text-white hover:bg-(--color-alert)',
+                    )}
+                  >
+                    {clearing ? 'Clearing…' : `Remove ${rows.length === 1 ? 'the 1 item' : `all ${rows.length} items`}`}
+                  </button>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setConfirming(false)}
+                    disabled={clearing}
+                    className={button({ variant: 'ghost', size: 'sm' })}
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirming(true)}
+                  disabled={clearing}
+                  className={cn(button({ variant: 'ghost', size: 'sm' }), 'sm:ml-auto')}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Clear list
                 </button>
               )}
             </div>
 
-            <div style={{ '--quantity-width': `${quantityWidth * 0.8}ch` } as React.CSSProperties}>
+            <p aria-live="polite" className="sr-only">{announcement}</p>
+            {drag.dragging !== null && (
+              <div
+                ref={drag.chip}
+                aria-hidden
+                className={cn(card, 'pointer-events-none fixed top-0 left-0 z-50 max-w-[14rem] truncate px-3 py-1.5 text-sm font-medium')}
+              >
+                {rows.find((row) => row.id === drag.dragging)?.name}
+              </div>
+            )}
+            {/* The page is scrolled by hand as sections come and go, so the
+                browser must not also correct for it. The room below is so that
+                there is always enough page to scroll. */}
+            <div
+              ref={drag.container}
+              className={cn('[overflow-anchor:none]', drag.dragging !== null && view === 'aisle' && 'pb-[100vh]')}
+              style={{ '--quantity-width': `${quantityWidth * 0.8}ch` } as React.CSSProperties}>
               {view === 'added' ? (
-                <ul aria-label="Items" className={cn(card, 'overflow-hidden py-1.5')}>
+                <ul aria-label="Items" data-section="" className={cn(card, 'overflow-hidden py-1.5')}>
                   {visible.map(line)}
                 </ul>
               ) : (
                 /* One card per aisle, in the order the store is walked. */
                 <div className="space-y-4">
-                  {groupByAisle(visible).map(([aisle, group]) => (
-                    <section key={aisle} aria-label={aisle} className={cn(card, 'overflow-hidden py-1.5')}>
+                  {groupByAisle(inAisleOrder(visible), drag.dragging !== null).map(([aisle, group]) => (
+                    <section
+                      key={aisle}
+                      aria-label={aisle}
+                      data-section={aisle}
+                      className={cn(
+                        card,
+                        'overflow-hidden py-1.5',
+                        // Empty ones are only here to be dropped on.
+                        group.length === 0 && 'border-dashed shadow-none',
+                        drag.target?.section === aisle && 'border-(--color-accent)',
+                      )}
+                    >
                       <h2 className="eyebrow px-6 pt-3 pb-1.5 max-sm:px-4">{aisle}</h2>
                       <ul>{group.map(line)}</ul>
                     </section>
