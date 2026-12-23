@@ -27,6 +27,10 @@ test('falls back to pasting the flyer when it cannot be downloaded', async ({ pa
   await page.getByRole('link', { name: 'Flyer', exact: true }).click()
   await expect(page).toHaveURL(/\/list\/flyer$/)
   await expect(page.getByLabel('Paste the flyer data')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'View the paper flyer' })).toHaveAttribute(
+    'href',
+    'https://www.shopmarketbasket.com/view-classic-flyer/',
+  )
 
   await page.getByRole('button', { name: 'Load this week’s flyer' }).click()
   await expect(page.getByRole('main').getByRole('alert')).toContainText('could not be downloaded')
