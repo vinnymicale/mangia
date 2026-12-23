@@ -10,11 +10,8 @@ import LoadFlyer from './LoadFlyer'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * The store's page for the printed flyer. The PDF itself has a new address each
- * time, so this goes to the page that always has the current one.
- */
-const PAPER_FLYER_URL = 'https://www.shopmarketbasket.com/view-classic-flyer/'
+/** The store's own page for the current flyer. */
+const STORE_FLYER_URL = 'https://www.shopmarketbasket.com/weekly-flyer/'
 
 export default async function FlyerPage({
   searchParams,
@@ -36,11 +33,11 @@ export default async function FlyerPage({
         action={
           <a
             className={button({ variant: 'secondary', size: 'sm' })}
-            href={PAPER_FLYER_URL}
+            href={STORE_FLYER_URL}
             target="_blank"
             rel="noreferrer"
           >
-            View the paper flyer
+            View on Market Basket
             <ExternalLink className="size-3.5" aria-hidden />
           </a>
         }

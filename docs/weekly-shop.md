@@ -36,8 +36,8 @@ The **Flyer** tab on the **List** page shows the flyer on its own. Search it by
 ingredient or product, or unfold a section. **Add to list** puts one thing on
 the list. Under **On sale for your recipes**, press an ingredient to see the
 recipes that use it and add one of those instead. A product's name opens its page
-on the store's site, to see exactly what it is. **View the paper flyer** opens the
-store's page with the printed flyer as a PDF.
+on the store's site, to see exactly what it is. **View on Market Basket** opens
+the flyer itself there.
 
 Bakery, Beer & Wine, Cheese Shoppe, Delicatessen, Market's Cafe, Market's Kitchen
 and Sushi are left out, though a product there that a recipe uses still shows
