@@ -25,6 +25,7 @@ export async function getFlyerPage() {
     ...pair,
     externalId: item.externalId,
     product: item.name,
+    url: item.url,
     description: item.description,
     sale: formatSale(item),
   }))
@@ -74,6 +75,7 @@ export async function getFlyerPage() {
   const products = shown.map((item): FlyerProductView => ({
     externalId: item.externalId,
     name: item.name,
+    url: item.url,
     description: item.description,
     department: item.department ?? 'Other',
     sale: formatSale(item),

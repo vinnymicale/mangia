@@ -38,7 +38,7 @@ async function flyer(endsOn: string) {
     title: 'Weekly Flyer', startsOn: new Date('2026-12-13T00:00:00Z'), endsOn: new Date(`${endsOn}T00:00:00Z`), skipped: 0,
     items: [{
       externalId: '1', name: 'Fresh Pork Tenderloins', description: null, department: null, priceText: '2.69 lb.',
-      savingsText: '60¢ lb.', price: { unit: 'pound', salePrice: 2.69, regularPrice: 3.29, percentOff: 18 },
+      savingsText: '60¢ lb.', price: { unit: 'pound', salePrice: 2.69, regularPrice: 3.29, percentOff: 18 }, url: null,
     }],
   })
 }

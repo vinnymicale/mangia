@@ -43,7 +43,7 @@ beforeEach(async () => {
       ['Pickled Beets', 'Delicatessen'], ['Macarons', 'Bakery'],
     ].map(([name, department], i) => ({
       externalId: String(i), name, description: null, department,
-      priceText: '$2.99', savingsText: null, price: null,
+      priceText: '$2.99', savingsText: null, price: null, url: null,
     })),
   })
 })

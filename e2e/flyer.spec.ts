@@ -82,6 +82,9 @@ test('searches the flyer and adds products and recipes to the list from it', asy
   const salmon = seafood.getByRole('listitem').filter({ hasText: 'Norwegian Salmon' })
   await expect(salmon).toBeVisible()
   await expect(page.getByRole('region', { name: 'Produce' })).toHaveCount(0)
+  const link = salmon.getByRole('link', { name: /Norwegian Salmon/ })
+  await expect(link).toHaveAttribute('href', /^https:\/\/www\.shopmarketbasket\.com\/product\//)
+  await expect(link).toHaveAttribute('target', '_blank')
   await salmon.getByRole('button', { name: /^Add/ }).click()
   await expect(salmon).toContainText('On the list')
 

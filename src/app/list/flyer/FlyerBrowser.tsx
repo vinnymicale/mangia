@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, ExternalLink } from 'lucide-react'
 import { button, card, field } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import type { FlyerDealView, FlyerPairView, FlyerProductView } from '@/lib/flyer/flyer-shared'
@@ -15,6 +15,26 @@ const DEALS = 'deals'
 const QUESTIONS = 'questions'
 
 const keyOf = (pair: FlyerPairView) => `${pair.externalId}:${pair.ingredientId}`
+
+/**
+ * A product's name, leading to its page on the store's site for a picture and
+ * the details. In a new tab, so as not to lose the place in the flyer.
+ */
+function ProductName({ name, url }: { name: string; url: string | null }) {
+  if (url === null) return name
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      title="See it on the Market Basket site"
+      className="underline decoration-(--color-border-hi) underline-offset-2 hover:text-(--color-accent) hover:decoration-current"
+    >
+      {name}
+      <ExternalLink className="ml-1 inline size-3 align-[-1px]" aria-hidden />
+    </a>
+  )
+}
 
 /** Everything in the flyer, to search, fold away and shop from. */
 export default function FlyerBrowser({
@@ -184,7 +204,7 @@ export default function FlyerBrowser({
                     <ul>
                       {row.products.map((pair) => (
                         <li key={pair.externalId} className="mt-0.5 text-[13px] text-(--color-ink-2)">
-                          {pair.product},{' '}
+                          <ProductName name={pair.product} url={pair.url} />,{' '}
                           <span className="tnum font-semibold text-(--color-accent)">{pair.sale}</span>{' '}
                           {answerButton(pair, 'Wrong match', 'no', true)}
                           {pair.description && <span className="block text-xs">{pair.description}</span>}
@@ -207,7 +227,7 @@ export default function FlyerBrowser({
               {items.map((item) => (
                 <li key={item.externalId} className="flex items-center gap-3 py-2 pr-3.5 pl-6">
                   <div className="min-w-0 flex-1 text-sm">
-                    {item.name}
+                    <ProductName name={item.name} url={item.url} />
                     <p className="text-[13px] text-(--color-ink-2)">
                       <span className="tnum font-semibold text-(--color-accent)">{item.sale}</span>
                       {item.description && ` · ${item.description}`}
@@ -234,7 +254,7 @@ export default function FlyerBrowser({
                     <div className="min-w-0 flex-1 basis-56 text-sm">
                       <p>
                         Your recipes use <strong>{pair.ingredient}</strong>. Does{' '}
-                        <strong>{pair.product}</strong> count?
+                        <strong><ProductName name={pair.product} url={pair.url} /></strong> count?
                       </p>
                       <p className="text-[13px] text-(--color-ink-2)">
                         {pair.sale}
@@ -260,7 +280,7 @@ export default function FlyerBrowser({
                       <div className="min-w-0 flex-1 text-sm">
                         {pair.ingredient}
                         <p className="text-[13px] text-(--color-ink-2)">
-                          {pair.product} · {pair.decidedBy === 'cook' ? 'You' : 'The AI'} said{' '}
+                          <ProductName name={pair.product} url={pair.url} /> · {pair.decidedBy === 'cook' ? 'You' : 'The AI'} said{' '}
                           {pair.verdict}
                         </p>
                       </div>

@@ -368,6 +368,8 @@ model FlyerItem {
   /// Null when the flyer does not say, or says something implausible.
   regularPrice Float?
   percentOff   Int?
+  /// The product's page on the store's site.
+  url          String?
 
   flyer         Flyer              @relation(fields: [flyerId], references: [id], onDelete: Cascade)
 

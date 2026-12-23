@@ -478,7 +478,7 @@ describe('the shopping list', () => {
       startsOn: new Date('2026-12-13T00:00:00Z'), endsOn: new Date('2026-12-26T00:00:00Z'),
       items: [{
         externalId: '1', name: 'Pork Tenderloin', description: null, department: null,
-        priceText: '$2.99', savingsText: null, price: null,
+        priceText: '$2.99', savingsText: null, price: null, url: null,
       }],
     })
     const on = async (day: number) => (await listCurrentSales(new Date(2026, 11, day, 21)))?.sales.size ?? null

@@ -10,6 +10,8 @@ export interface FlyerPairView {
   ingredient: string
   externalId: string
   product: string
+  /** Its page on the store's site, when the flyer gives one. */
+  url: string | null
   description: string | null
   sale: string
   /** Who said so: the name rules, the cook, or the model. */
@@ -29,6 +31,7 @@ export interface FlyerDealView {
 export interface FlyerProductView {
   externalId: string
   name: string
+  url: string | null
   description: string | null
   department: string
   sale: string

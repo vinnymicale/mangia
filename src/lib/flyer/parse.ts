@@ -10,6 +10,8 @@ export interface ParsedFlyerItem {
   priceText: string
   savingsText: string | null
   price: ParsedPrice | null
+  /** Its page on the store's site. */
+  url: string | null
 }
 
 export interface ParsedFlyer {
@@ -40,6 +42,8 @@ const ProductSchema = z.object({
   description: text,
   deal_pricing: text,
   deal_text: text,
+  // Anything goes, so an odd link costs the link and not the product.
+  link: z.unknown().optional(),
   departments: z.array(z.object({ name: z.string() })).nullish(),
 })
 
@@ -61,6 +65,11 @@ function parseDay(raw: string): Date | null {
   const date = new Date(Date.UTC(Number(match[3]), month, day))
   // February 30 rolls over into March rather than failing.
   return date.getUTCMonth() === month && date.getUTCDate() === day ? date : null
+}
+
+/** Only web addresses: this ends up in a link, and the flyer can be pasted in. */
+function webAddress(raw: unknown): string | null {
+  return typeof raw === 'string' && /^https?:\/\//i.test(raw) && URL.canParse(raw) ? raw : null
 }
 
 /** Reads the store's flyer JSON, whether it was fetched or pasted. */
@@ -87,7 +96,7 @@ export function parseFlyer(payload: unknown): ParsedFlyer {
       skipped += 1
       continue
     }
-    const { id, description, deal_pricing, deal_text, departments } = product.data
+    const { id, description, deal_pricing, deal_text, departments, link } = product.data
     const externalId = String(id)
     if (items.has(externalId)) continue
     items.set(externalId, {
@@ -98,6 +107,7 @@ export function parseFlyer(payload: unknown): ParsedFlyer {
       priceText: cleanText(deal_pricing),
       savingsText: cleanText(deal_text) || null,
       price: parsePrice(deal_pricing, deal_text),
+      url: webAddress(link),
     })
   }
   if (items.size === 0) {

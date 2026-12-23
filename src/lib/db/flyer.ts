@@ -23,6 +23,7 @@ function itemFields(item: ParsedFlyerItem) {
     salePrice: item.price?.salePrice ?? null,
     regularPrice: item.price?.regularPrice ?? null,
     percentOff: item.price?.percentOff ?? null,
+    url: item.url,
   }
 }
 

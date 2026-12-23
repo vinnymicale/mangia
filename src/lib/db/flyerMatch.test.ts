@@ -33,7 +33,7 @@ const FLYER: ParsedFlyer = {
   skipped: 0,
   items: ['Snow White Cauliflower', 'Boneless Fresh Pork Tenderloins', 'Paper Towels'].map((name, i) => ({
     externalId: String(i + 1), name, description: null, department: null,
-    priceText: '2.99', savingsText: null, price: null,
+    priceText: '2.99', savingsText: null, price: null, url: null,
   })),
 }
 

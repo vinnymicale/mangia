@@ -24,11 +24,18 @@ describe('parseFlyer', () => {
     expect(salmon).toMatchObject({
       department: 'Seafood', priceText: '8.99 lb.',
       price: { unit: 'pound', salePrice: 8.99, regularPrice: 11.99, percentOff: 25 },
+      url: expect.stringMatching(/^https:\/\/www\.shopmarketbasket\.com\/product\/.+/),
     })
     // Decoded, so nothing downstream sees an entity.
     expect(JSON.stringify(parsed.items)).not.toContain('&amp;')
     // The one with nothing printed is kept, without a price.
     expect(parsed.items.find((i) => i.priceText === '')?.price).toBeNull()
+  })
+
+  it('keeps only web addresses as links, and the product either way', () => {
+    const links = ['https://store.test/a', 'javascript:alert(1)', 'https://', 7, undefined]
+    const parsed = parseFlyer(flyer({ products: links.map((link, id) => product({ id, link })) }))
+    expect(parsed.items.map((item) => item.url)).toEqual(['https://store.test/a', null, null, null, null])
   })
 
   it('skips and counts a product it cannot read', () => {
