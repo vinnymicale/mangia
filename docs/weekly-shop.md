@@ -17,7 +17,7 @@ them on the shopping list with the sale prices marked.
 
 1. Open **Plan** and press **Plan this week's shop**.
 2. Press **Load this week's flyer**. Nothing is fetched until you do.
-3. Open the possible matches and answer the ones you can. "Pork tenderloin" is
+3. Open the possible matches, at the bottom of the **Flyer** tab, and answer the ones you can. "Pork tenderloin" is
    matched on its own; a product that only might be the ingredient is asked
    about once and remembered. With an LLM configured it answers what it can
    first. Only certain matches count as sales.
@@ -29,6 +29,17 @@ The recipes are ordinary entries on the Plan board, so it does not matter which
 page they were added from. An entry typed on the board counts as a recipe when
 its name matches a recipe's title exactly. Otherwise it is shown, but has no
 ingredients to shop for.
+
+## Shopping from the flyer
+
+The **Flyer** tab on the **List** page shows the flyer on its own. Search it by
+ingredient or product, or unfold a section. **Add to list** puts one thing on
+the list. Under **On sale for your recipes**, press an ingredient to see the
+recipes that use it and add one of those instead.
+
+Bakery, Beer & Wine, Cheese Shoppe, Delicatessen, Market's Cafe, Market's Kitchen
+and Sushi are left out, though a product there that a recipe uses still shows
+under **On sale for your recipes**.
 
 ## Changing the week afterwards
 

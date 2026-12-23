@@ -503,12 +503,19 @@ export async function addWeekToList(week: Date, now: Date): Promise<number> {
   }, SLOW)
 }
 
-/** Sale prices running today, by ingredient. Empty with no flyer, or an old one. */
+/**
+ * Sale prices running today, by ingredient, and by product name for lines added
+ * straight from the flyer. Null with no flyer, or an old one.
+ */
 export async function listCurrentSales(now: Date) {
   const today = calendarDay(now)
   const flyer = await getFlyerForWeek(startOfWeek(today), today)
   if (!flyer || flyer.status === 'expired' || flyer.startsOn > today) return null
-  return { endsOn: flyer.endsOn, sales: (await listSales(flyer)).sales }
+  return {
+    endsOn: flyer.endsOn,
+    sales: (await listSales(flyer)).sales,
+    products: new Map(flyer.items.map((item) => [normalizeIngredientName(item.name), item])),
+  }
 }
 
 /** False when the line is gone, such as cleared from another phone. */

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { BackLink, PageTitle, card } from '@/components/ui'
-import LoadFlyer from '@/app/flyer/LoadFlyer'
+import LoadFlyer from '@/app/list/flyer/LoadFlyer'
 import { flyerUrl, resolveConfig } from '@/lib/config'
 import { getWeekTarget, listWeekRecipes } from '@/lib/db/plan'
 import { getShopSuggestions, type ShopRecipe, type ShopSuggestions } from '@/lib/db/suggest'
@@ -80,7 +80,7 @@ export default async function ShopPage({
               <h2 className={heading}>Flyer</h2>
               {shop.flyer ? (
                 <p className="text-sm">
-                  <Link className="font-medium underline underline-offset-2" href="/flyer">
+                  <Link className="font-medium underline underline-offset-2" href="/list/flyer">
                     Market Basket
                   </Link>
                   , {formatFlyerDates(shop.flyer)}
@@ -93,7 +93,7 @@ export default async function ShopPage({
               {warning && <p className="mt-1.5 text-[13px] text-(--color-alert)">{warning}</p>}
               {shop.openQuestions > 0 && (
                 <p className="mt-1.5 text-[13px]">
-                  <Link className="underline underline-offset-2" href="/flyer">
+                  <Link className="underline underline-offset-2" href="/list/flyer?show=matches#possible-matches">
                     {shop.openQuestions} possible {shop.openQuestions === 1 ? 'match' : 'matches'} to
                     check
                   </Link>

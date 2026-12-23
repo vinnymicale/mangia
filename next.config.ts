@@ -16,10 +16,12 @@ const nextConfig: NextConfig = {
     'better-sqlite3',
     'tesseract.js',
   ],
-  // There used to be several lists, each with its own address.
+  // There used to be several lists, each with its own address, and the flyer
+  // was apart from them.
   async redirects() {
     return [
       { source: '/lists', destination: '/list', permanent: false },
+      { source: '/flyer', destination: '/list/flyer', permanent: false },
       { source: '/lists/:id', destination: '/list', permanent: false },
     ]
   },

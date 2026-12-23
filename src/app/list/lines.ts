@@ -1,4 +1,5 @@
 import { aisleOf, getShoppingList, listCurrentSales, listPlacements } from '@/lib/db/shoppingList'
+import { normalizeIngredientName } from '@/lib/db/ingredients'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import type { ShoppingItemView } from '@/components/ShoppingListView'
 
@@ -13,10 +14,12 @@ export async function getListLines() {
   ])
 
   const lines = items.map((item): ShoppingItemView => {
-    const product = item.ingredientId === null ? undefined : current?.sales.get(item.ingredientId)
+    const name = item.ingredient?.name ?? item.manualText ?? ''
+    const matched = item.ingredientId === null ? undefined : current?.sales.get(item.ingredientId)
+    const product = matched ?? current?.products.get(normalizeIngredientName(name))
     return {
       id: item.id,
-      name: item.ingredient?.name ?? item.manualText ?? '',
+      name,
       quantity: item.quantity,
       unit: item.unit,
       checked: item.checked,
@@ -26,7 +29,11 @@ export async function getListLines() {
         times > 1 ? `${recipe.title} ×${times}` : recipe.title,
       ),
       sale: product && current
-        ? { note: formatSale(product), detail: `${product.name}, until ${DAY.format(current.endsOn)}` }
+        ? {
+            note: formatSale(product),
+            // A line added from the flyer already says which product it is.
+            detail: `${matched ? `${product.name}, until` : 'Until'} ${DAY.format(current.endsOn)}`,
+          }
         : null,
     }
   })

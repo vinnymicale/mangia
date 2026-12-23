@@ -17,6 +17,40 @@ export interface FlyerPairView {
   verdict: 'yes' | 'maybe' | 'no'
 }
 
+/** One recipe ingredient that is on sale, with every product it is on sale as. */
+export interface FlyerDealView {
+  ingredientId: string
+  ingredient: string
+  onList: boolean
+  products: FlyerPairView[]
+  recipes: { id: string; title: string; minutes: number }[]
+}
+
+export interface FlyerProductView {
+  externalId: string
+  name: string
+  description: string | null
+  department: string
+  sale: string
+  onList: boolean
+}
+
+const plainName = (name: string) =>
+  name.normalize('NFD').toLowerCase().replace(/\band\b/g, '').replace(/[^a-z]/g, '')
+
+/** Counters the household does not shop from the flyer. */
+const HIDDEN_DEPARTMENTS = new Set(
+  [
+    'Bakery', 'Beer & Wine', 'Cheese Shoppe', 'Delicatessen', 'Market’s Cafe', 'Market’s Kitchen',
+    'Sushi',
+  ].map(plainName),
+)
+
+/** Compared by letters alone, as the store's punctuation varies. */
+export function isHiddenDepartment(department: string | null): boolean {
+  return department !== null && HIDDEN_DEPARTMENTS.has(plainName(department))
+}
+
 /** What loading a flyer answers with. */
 export interface FlyerLoadResult {
   id: string

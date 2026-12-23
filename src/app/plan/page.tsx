@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
-import { PageTitle, button, card } from '@/components/ui'
+import { PageTitle, card } from '@/components/ui'
 import { listPlanWeeks } from '@/lib/db/plan'
 import { listMembers } from '@/lib/db/household'
 import { weekLabel } from '@/lib/plan/dates'
@@ -41,9 +41,6 @@ export default async function PlanPage({
         lede="Plan the week's recipes and meals, then drop them onto a day."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Link className={button({ variant: 'ghost', size: 'sm' })} href="/flyer">
-              Store flyer
-            </Link>
             <DeleteButton
               endpoint={`/api/plan/slots?from=${isoDate(window.from)}&weeks=${window.weeks}`}
               redirectTo={planHref(window)}
