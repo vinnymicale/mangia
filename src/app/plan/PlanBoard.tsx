@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { BookOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { daysOfWeek, slotKey } from '@/lib/plan/dates'
 import type { PlanWeek, PoolItem, SlotEntry } from '@/lib/db/plan'
@@ -620,7 +621,19 @@ function SlotCell({
             {/* A long title wraps inside the slot instead of widening it;
                 break-words catches the one-word names too long for the
                 column. */}
-            <span className="min-w-0 break-words py-0.5">{entry.name}</span>
+            {/* Plain text while something waits for a slot: the tap is then for
+                the slot. Not draggable itself, so the entry is what moves. */}
+            {entry.recipeHref !== null && !armed ? (
+              <Link
+                href={entry.recipeHref}
+                draggable={false}
+                className="min-w-0 break-words py-0.5 underline-offset-2 hover:text-(--color-accent) hover:underline"
+              >
+                {entry.name}
+              </Link>
+            ) : (
+              <span className="min-w-0 break-words py-0.5">{entry.name}</span>
+            )}
             <span className="ml-auto">
               <RemoveButton endpoint={`/api/plan/slots/${entry.id}`} name={entry.name} />
             </span>
@@ -738,7 +751,17 @@ function PoolRow({
         {!plannable && item.quantity !== null && (
           <span className="text-[13px] text-(--color-ink-2)">&times;{item.quantity}</span>
         )}
-        <span className="ml-auto shrink-0">
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          {item.recipeHref !== null && (
+            <Link
+              href={item.recipeHref}
+              draggable={false}
+              aria-label={`Open ${item.name}`}
+              className="rounded-[5px] p-1 text-(--color-ink-2) transition-colors hover:text-(--color-accent)"
+            >
+              <BookOpen size={14} aria-hidden />
+            </Link>
+          )}
           <RemoveButton endpoint={`/api/plan/items/${item.id}`} name={item.name} />
         </span>
       </div>

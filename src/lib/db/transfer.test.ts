@@ -371,3 +371,20 @@ describe('aisles in a backup', () => {
     ])
   })
 })
+
+it('carries favorites, and reads a file from before there were any', async () => {
+  const { createRecipe, setFavorite, listRecipes, getRecipe } = await import('./recipes')
+  const { exportRecipe, importRecipeDocument } = await import('./transfer')
+  const id = await createRecipe({ ...FULL_RECIPE, title: 'Loved' })
+  expect(await setFavorite(id, true)).toBe(true)
+  expect(await setFavorite('nope', true)).toBe(false)
+  for (const sort of ['recent', 'time'] as const) {
+    expect((await listRecipes({ sort, favorites: true })).map((row) => row.id)).toEqual([id])
+  }
+  const doc = (await exportRecipe(id))!
+  const restored = await importRecipeDocument(doc)
+  expect((await getRecipe(restored.ids[0]))!.favorite).toBe(true)
+  const { favorite: _favorite, ...old } = doc.recipe
+  const older = await importRecipeDocument({ ...doc, recipes: [old] })
+  expect((await getRecipe(older.ids[0]))!.favorite).toBe(false)
+})

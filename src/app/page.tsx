@@ -2,8 +2,11 @@ import Link from 'next/link'
 import { db } from '@/lib/db/client'
 import { listRecipes, type RecipeSort } from '@/lib/db/recipes'
 import { recipesOnList } from '@/lib/db/shoppingList'
+import { plannedTonight } from '@/lib/db/plan'
 import { BrowseControls } from '@/components/BrowseControls'
+import { PageTabs } from '@/components/PageTabs'
 import { RecipeCard } from '@/components/RecipeCard'
+import { TonightCard } from '@/components/TonightCard'
 import { button, card, PageTitle } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
@@ -18,22 +21,25 @@ function toSort(raw: string | undefined): RecipeSort {
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ sort?: string; tag?: string; maxMinutes?: string }>
+  searchParams: Promise<{ sort?: string; tag?: string; maxMinutes?: string; favorites?: string }>
 }) {
-  const { sort, tag, maxMinutes } = await searchParams
+  const { sort, tag, maxMinutes, favorites } = await searchParams
+  const filtered = Boolean(tag || maxMinutes || favorites)
   const parsedMax = Number.parseInt(maxMinutes ?? '', 10)
 
-  const [recipes, tagRows, onList] = await Promise.all([
+  const [recipes, tagRows, onList, tonight] = await Promise.all([
     listRecipes({
       sort: toSort(sort),
       tag: tag && tag !== '' ? tag : undefined,
       maxMinutes: Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined,
+      favorites: favorites === '1',
     }),
     db.tag.findMany({ orderBy: { name: 'asc' } }),
     recipesOnList(),
+    filtered ? [] : plannedTonight(new Date()),
   ])
 
-  if (recipes.length === 0 && !tag && !maxMinutes) {
+  if (recipes.length === 0 && !filtered) {
     return (
       <div className={cn(card, 'mx-auto max-w-md px-6 py-14 text-center')}>
         <h1 className="text-2xl font-bold">No recipes yet</h1>
@@ -49,6 +55,8 @@ export default async function HomePage({
 
   return (
     <>
+      <PageTabs group="Recipes" current="/" />
+      <TonightCard entries={tonight} />
       <PageTitle count={`${recipes.length} ${recipes.length === 1 ? 'recipe' : 'recipes'}`}>
         Recipes
       </PageTitle>

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Select, type SelectOption } from '@/components/Select'
 import { button, card } from '@/components/ui'
+import { formatTimes } from '@/lib/scale'
 import { cn } from '@/lib/utils'
 
 export interface ListRecipe {
@@ -84,7 +85,7 @@ export function SendToPlan({ recipes, weeks }: { recipes: ListRecipe[]; weeks: S
               />
               <span>
                 {recipe.title}
-                {recipe.times > 1 && ` ×${recipe.times}`}
+                {recipe.times !== 1 && ` ×${formatTimes(recipe.times)}`}
                 {recipe.plannedFor !== null && (
                   <span className="text-[12px] text-(--color-ink-2)">
                     {' '}

@@ -12,7 +12,7 @@ them on the shopping list with the sale prices marked.
    shop; it does not limit the Plan board or the shopping list. A recipe missing
    a required tag is not suggested, so tag recipes accurately. These are filters
    on tags and names, not an allergy check.
-2. In **Staples**, add the oils and seasonings you always have. The page offers
+2. In **Settings**, under **Staples & tags**, add the oils and seasonings you always have. The page offers
    the ones your recipes use. Until they are staples, every recipe asks for olive
    oil, and a sale on it counts as a reason to cook nearly everything.
 
@@ -65,8 +65,10 @@ adds the new one.
   time, such as salt, was never checked off.
 - Sale prices show while the flyer is running, and go when it ends.
 
-Quantities are what the recipes are written for. Servings set on the plan do
-not scale them; to shop for more, use **+** beside **On the list** on the recipe.
+A recipe is bought for the servings it is planned for: one that serves 4,
+planned for 6, goes on at one and a half times. Set the servings on the Plan
+board before adding the week. Afterwards, use − and + beside **On the list** on
+the recipe. An entry typed on the board is bought as the recipe is written.
 
 **Clear list** empties it, bought or not. The week's recipes that were still
 being shopped for can then be added again.

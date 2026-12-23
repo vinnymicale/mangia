@@ -2,13 +2,35 @@ import { test, expect } from '@playwright/test'
 
 test('parses a pasted ingredient blob into editable rows', async ({ page }) => {
   await page.goto('/recipes/new')
-  await page.getByLabel('Ingredient list').fill('2 cups flour\n1 tsp salt\na glug of olive oil')
-  await page.getByRole('button', { name: 'Parse ingredients' }).click()
+  await page.getByLabel('Link or recipe').fill('2 cups flour\n1 tsp salt\na glug of olive oil')
+  await page.getByRole('button', { name: 'Continue' }).click()
 
   await expect(page.getByLabel('Ingredient for line 1')).toHaveValue('flour')
   await expect(page.getByLabel('Quantity for line 1')).toHaveValue('2')
   await expect(page.getByLabel('Ingredient for line 3')).toBeVisible()
   await expect(page.getByRole('button', { name: /clean up/i })).toBeVisible()
+})
+
+test('splits a whole pasted recipe into the form', async ({ page }) => {
+  await page.goto('/recipes/new')
+  await page.getByLabel('Link or recipe').fill(
+    'Quick Beans\nServes 4\nCook time: 20 minutes\n\nIngredients\n2 cans beans\n1 onion, diced\n\nMethod\nFry the onion.\nAdd the beans and warm through.',
+  )
+  await page.getByRole('button', { name: 'Continue' }).click()
+
+  await expect(page.getByLabel('Title')).toHaveValue('Quick Beans')
+  await expect(page.getByLabel('Ingredient for line 2')).toHaveValue('onion')
+  await expect(page.getByLabel('Instructions')).toHaveValue('Fry the onion.\nAdd the beans and warm through.')
+})
+
+test('takes a link in the same box', async ({ page }) => {
+  await page.route('**/api/import', (route) =>
+    route.fulfill({ status: 502, json: { error: 'That page could not be read.' } }),
+  )
+  await page.goto('/recipes/new')
+  await page.getByLabel('Link or recipe').fill('Try this https://example.com/beans')
+  await page.getByRole('button', { name: 'Import from link' }).click()
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('That page could not be read.')
 })
 
 test('saves a typed recipe end to end', async ({ page }) => {

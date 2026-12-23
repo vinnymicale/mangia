@@ -7,6 +7,7 @@ vi.mock('@/lib/db/shoppingList', () => ({ recipesOnList: async () => new Map() }
 vi.mock('@/lib/db/client', () => ({
   db: { tag: { findMany: vi.fn().mockResolvedValue([]) } },
 }))
+vi.mock('@/lib/db/plan', () => ({ plannedTonight: async () => [] }))
 vi.mock('@/lib/db/recipes', () => ({ listRecipes: vi.fn() }))
 // BrowseControls is a client component; outside a router its hooks throw.
 vi.mock('next/navigation', () => ({

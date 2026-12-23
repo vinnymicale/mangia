@@ -1,10 +1,11 @@
 import { db } from './client'
-import { normalizeIngredientName } from './ingredients'
+import { canonicalNames } from './ingredients'
+import { listStaples } from './staples'
 
 export interface LeftoverMatch {
   recipeId: string
   title: string
-  /** Everything the recipe needs besides the leftover itself. */
+  /** What the recipe needs besides the leftover itself and the staples. */
   otherIngredients: string[]
   totalCount: number
 }
@@ -20,28 +21,24 @@ export interface LeftoverMatch {
  * lasagne when the ricotta is what needs eating.
  */
 export async function recipesUsing(name: string): Promise<LeftoverMatch[]> {
-  const wanted = normalizeIngredientName(name)
-  if (wanted === '') return []
+  const [canonical] = await canonicalNames([name])
+  if (canonical === undefined) return []
 
-  // Aliases are resolved rather than ignored: the user types what is on the
-  // tub, and a recipe saved under the canonical name should still be found.
-  const alias = await db.ingredientAlias.findUnique({
-    where: { alias: wanted },
-    include: { ingredient: true },
-  })
-  const canonical = alias?.ingredient.name ?? wanted
-
-  const recipes = await db.recipe.findMany({
-    where: { ingredients: { some: { ingredient: { name: canonical } } } },
-    include: { ingredients: { include: { ingredient: true } } },
-  })
+  const [recipes, staples] = await Promise.all([
+    db.recipe.findMany({
+      where: { ingredients: { some: { ingredient: { name: canonical } } } },
+      include: { ingredients: { include: { ingredient: true } } },
+    }),
+    listStaples(),
+  ])
+  const always = new Set(staples.map((staple) => staple.ingredientId))
 
   const matches = recipes.map((recipe) => ({
     recipeId: recipe.id,
     title: recipe.title,
     otherIngredients: recipe.ingredients
-      .map((row) => row.ingredient.name)
-      .filter((ingredient) => ingredient !== canonical),
+      .filter((row) => row.ingredient.name !== canonical && !always.has(row.ingredientId))
+      .map((row) => row.ingredient.name),
     totalCount: recipe.ingredients.length,
   }))
 
@@ -49,7 +46,8 @@ export async function recipesUsing(name: string): Promise<LeftoverMatch[]> {
   // looked up repeatedly over a couple of days and a shuffling list reads as
   // if the answer changed.
   matches.sort(
-    (a, b) => a.totalCount - b.totalCount || a.title.localeCompare(b.title),
+    (a, b) =>
+      a.otherIngredients.length - b.otherIngredients.length || a.title.localeCompare(b.title),
   )
   return matches
 }

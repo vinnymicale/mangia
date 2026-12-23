@@ -1,5 +1,5 @@
 import { db } from './client'
-import { slotKey, startOfDayUtc, startOfWeek, weekStartsBetween } from '@/lib/plan/dates'
+import { calendarDay, slotKey, startOfDayUtc, startOfWeek, weekStartsBetween } from '@/lib/plan/dates'
 import type { ImportItem } from '@/lib/hungryroot/parse'
 
 // Re-exported so the callers that already reach for it here keep working.
@@ -17,6 +17,8 @@ export interface PoolItem {
   /** Lanes it already fills, across every date. Computed, never stored. */
   servingsUsed: number
   sortOrder: number
+  /** As on SlotEntry. */
+  recipeHref: string | null
 }
 
 export interface SlotEntry {
@@ -27,6 +29,8 @@ export interface SlotEntry {
   /** Whose lane this sits in. Null is the unassigned lane. */
   memberId: string | null
   sortOrder: number
+  /** The recipe's page, made for this week's servings. Null with no recipe. */
+  recipeHref: string | null
 }
 
 export interface PlanWeek {
@@ -58,7 +62,36 @@ type ItemRow = {
   recipe: { title: string } | null
 }
 
-function toPoolItem(row: ItemRow, servingsUsed = 0): PoolItem {
+type Titles = Map<string, string>
+
+/**
+ * Where an entry's recipe is. A name typed on the board counts as the recipe
+ * with exactly that title, but opens it as written: its servings were filled in
+ * from the household, not chosen for the recipe.
+ */
+export function recipeHrefOf(
+  item: { recipeId: string | null; name: string; servings: number | null },
+  idByTitle: Titles = new Map(),
+): string | null {
+  if (item.recipeId !== null) {
+    const query = item.servings === null ? '' : `?servings=${item.servings}`
+    return `/recipes/${item.recipeId}${query}`
+  }
+  const id = idByTitle.get(titleKey(item.name))
+  return id === undefined ? null : `/recipes/${id}`
+}
+
+/** Recipe ids by title, read only when some entry has no recipe of its own. */
+async function titlesFor(
+  items: { recipeId: string | null }[],
+  tx: Pick<typeof db, 'recipe'> = db,
+): Promise<Titles> {
+  if (items.every((item) => item.recipeId !== null)) return new Map()
+  const recipes = await tx.recipe.findMany({ select: { id: true, title: true } })
+  return new Map(recipes.map((recipe) => [titleKey(recipe.title), recipe.id]))
+}
+
+function toPoolItem(row: ItemRow, servingsUsed = 0, titles?: Titles): PoolItem {
   return {
     id: row.id,
     // A pointer, never a copy: show the live recipe title when there is one.
@@ -70,17 +103,12 @@ function toPoolItem(row: ItemRow, servingsUsed = 0): PoolItem {
     servings: row.servings,
     servingsUsed,
     sortOrder: row.sortOrder,
+    recipeHref: recipeHrefOf(row, titles),
   }
 }
 
 /** One slot row as the board reads it. */
-function toSlotEntry(slot: {
-  id: string
-  itemId: string
-  memberId: string | null
-  sortOrder: number
-  item: { name: string; kind: string; recipe: { title: string } | null }
-}): SlotEntry {
+function toSlotEntry(slot: SlotRow, titles?: Titles): SlotEntry {
   return {
     id: slot.id,
     itemId: slot.itemId,
@@ -88,6 +116,21 @@ function toSlotEntry(slot: {
     kind: slot.item.kind,
     memberId: slot.memberId,
     sortOrder: slot.sortOrder,
+    recipeHref: recipeHrefOf(slot.item, titles),
+  }
+}
+
+type SlotRow = {
+  id: string
+  itemId: string
+  memberId: string | null
+  sortOrder: number
+  item: {
+    name: string
+    kind: string
+    recipeId: string | null
+    servings: number | null
+    recipe: { title: string } | null
   }
 }
 
@@ -122,11 +165,12 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
     _count: { _all: true },
   })
   const usedByItem = new Map(used.map((u) => [u.itemId, u._count._all]))
+  const titles = await titlesFor([...items, ...slots.map((slot) => slot.item)])
 
   return starts.map((weekStart) => {
     const pool = items
       .filter((i) => i.weekStart.getTime() === weekStart.getTime())
-      .map((i) => toPoolItem(i, usedByItem.get(i.id) ?? 0))
+      .map((i) => toPoolItem(i, usedByItem.get(i.id) ?? 0, titles))
       .sort((a, b) => kindRank(a.kind) - kindRank(b.kind))
 
     const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS)
@@ -134,7 +178,7 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
     for (const slot of slots) {
       if (slot.date < weekStart || slot.date >= weekEnd) continue
       const key = slotKey(slot.date, slot.meal, slot.memberId)
-      ;(grouped[key] ??= []).push(toSlotEntry(slot))
+      ;(grouped[key] ??= []).push(toSlotEntry(slot, titles))
     }
 
     return { weekStart, pool, slots: grouped }
@@ -144,6 +188,42 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
 /** Recipe titles as they are looked up from a typed plan entry. */
 export const titleKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ')
 
+export interface TonightEntry {
+  name: string
+  recipeHref: string | null
+  /** Who is having it, when it is not everybody. */
+  members: string[]
+}
+
+/** What is planned for dinner on the day it is where the server runs. */
+export async function plannedTonight(now: Date): Promise<TonightEntry[]> {
+  const [slots, household] = await Promise.all([
+    db.planSlot.findMany({
+      where: { date: calendarDay(now), meal: 'dinner' },
+      include: {
+        item: { include: { recipe: { select: { title: true } } } },
+        member: { select: { name: true, sortOrder: true } },
+      },
+      orderBy: { sortOrder: 'asc' },
+    }),
+    db.householdMember.count(),
+  ])
+  const titles = await titlesFor(slots.map((slot) => slot.item))
+  return [...new Set(slots.map((slot) => slot.itemId))].map((itemId) => {
+    const own = slots.filter((slot) => slot.itemId === itemId)
+    const { item } = own[0]
+    const members = own
+      .flatMap(({ member }) => (member === null ? [] : [member]))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((member) => member.name)
+    return {
+      name: item.recipe?.title ?? item.name,
+      recipeHref: recipeHrefOf(item, titles),
+      members: new Set(members).size >= household ? [] : [...new Set(members)],
+    }
+  })
+}
+
 export interface WeekRecipe {
   itemId: string
   name: string
@@ -152,6 +232,8 @@ export interface WeekRecipe {
   recipeId: string | null
   /** Already put on the shopping list. */
   listed: boolean
+  /** How many times over the recipe this week's servings come to. */
+  times: number
 }
 
 /**
@@ -164,18 +246,18 @@ export async function listWeekRecipes(
 ): Promise<WeekRecipe[]> {
   const items = await tx.planItem.findMany({
     where: { weekStart: startOfWeek(weekStart) },
-    include: { recipe: { select: { title: true } } },
+    include: { recipe: { select: { title: true, servings: true } } },
     orderBy: { createdAt: 'asc' },
   })
-  const unlinked = items.some((item) => item.recipeId === null)
-  const recipes = unlinked ? await tx.recipe.findMany({ select: { id: true, title: true } }) : []
-  const idByTitle = new Map(recipes.map((recipe) => [titleKey(recipe.title), recipe.id]))
+  const idByTitle = await titlesFor(items, tx)
   return items.map((item) => ({
     itemId: item.id,
     name: item.recipe?.title ?? item.name,
     kind: item.kind,
     recipeId: item.recipeId ?? idByTitle.get(titleKey(item.name)) ?? null,
     listed: item.listedAt !== null,
+    // Only an entry added as a recipe had its servings set for that recipe.
+    times: item.servings && item.recipe?.servings ? item.servings / item.recipe.servings : 1,
   }))
 }
 
@@ -345,7 +427,7 @@ export async function fillMeal(input: {
       }),
     ),
   )
-  return created.map(toSlotEntry)
+  return created.map((slot) => toSlotEntry(slot))
 }
 
 export async function moveSlot(

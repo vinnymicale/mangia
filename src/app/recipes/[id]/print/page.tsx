@@ -4,6 +4,7 @@ import { BackLink } from '@/components/ui'
 import { PrintButton } from '@/components/PrintButton'
 import { formatMacroLine } from '@/lib/nutrition/format'
 import { getRecipeNutrition } from '@/lib/nutrition/resolve'
+import { readScale, scaleQuantity, servingsQuery } from '@/lib/scale'
 import { formatMinutes, formatQuantity, toParagraphs, toSteps } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
@@ -16,19 +17,24 @@ export const dynamic = 'force-dynamic'
  */
 export default async function PrintRecipePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ servings?: string | string[] }>
 }) {
   const { id } = await params
   const recipe = await getRecipe(id)
   if (recipe === null) notFound()
+  const scale = readScale(recipe.servings, (await searchParams).servings)
   const nutrition = await getRecipeNutrition(recipe.id)
   const macros = nutrition && formatMacroLine(nutrition)
 
   const times = [
     recipe.prepMinutes !== null && `Prep ${formatMinutes(recipe.prepMinutes)}`,
     recipe.cookMinutes !== null && `Cook ${formatMinutes(recipe.cookMinutes)}`,
-    recipe.servings !== null && `Serves ${recipe.servings}`,
+    recipe.servings !== null && `Serves ${scale.wanted}`,
+    scale.factor !== 1 &&
+      (recipe.servings === null ? `${scale.wanted} batches` : `Steps written for ${scale.base}`),
   ].filter(Boolean) as string[]
 
   return (
@@ -36,7 +42,7 @@ export default async function PrintRecipePage({
       {/* Screen-only: on paper these are dead pixels, and the back link would
           print as underlined text pointing nowhere. */}
       <div className="print:hidden">
-        <BackLink href={`/recipes/${recipe.id}`}>{recipe.title}</BackLink>
+        <BackLink href={`/recipes/${recipe.id}${servingsQuery(scale)}`}>{recipe.title}</BackLink>
       </div>
 
       <article className="mx-auto max-w-[42rem]">
@@ -72,7 +78,7 @@ export default async function PrintRecipePage({
                 className="mb-1.5 break-inside-avoid leading-[1.5]"
               >
                 <span className="tnum font-semibold whitespace-nowrap">
-                  {[formatQuantity(row.quantity), row.unit].filter(Boolean).join(' ')}
+                  {[formatQuantity(scaleQuantity(row.quantity, scale.factor)), row.unit].filter(Boolean).join(' ')}
                 </span>{' '}
                 {row.ingredient.name}
                 {row.note && <span className="italic"> ({row.note})</span>}

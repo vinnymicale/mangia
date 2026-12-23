@@ -27,10 +27,10 @@ test('looks up what a leftover ingredient can be used in', async ({ page, reques
   ])
 
   await page.goto('/leftovers')
-  await page.getByRole('searchbox', { name: 'Leftover ingredient' }).fill(leftover)
-  await page.getByRole('button', { name: 'What uses it?' }).click()
+  await page.getByLabel('Ingredients on hand').fill(leftover)
+  await page.getByRole('button', { name: 'Find recipes' }).click()
 
-  const results = page.getByRole('region', { name: 'Recipes using this' })
+  const results = page.getByRole('list', { name: 'Recipes you can make' })
   await expect(results.getByRole('link', { name: `Toast ${suffix}` })).toBeVisible()
   await expect(results.getByRole('link', { name: `Lasagne ${suffix}` })).toBeVisible()
 
@@ -42,17 +42,17 @@ test('looks up what a leftover ingredient can be used in', async ({ page, reques
 
 test('says so plainly when nothing uses the ingredient', async ({ page }) => {
   await page.goto('/leftovers')
-  await page
-    .getByRole('searchbox', { name: 'Leftover ingredient' })
-    .fill(`nothing-uses-this-${Date.now()}`)
-  await page.getByRole('button', { name: 'What uses it?' }).click()
+  await page.getByLabel('Ingredients on hand').fill(`nothing-uses-this-${Date.now()}`)
+  await page.getByRole('button', { name: 'Find recipes' }).click()
 
   await expect(page.getByText('No recipe calls for that.')).toBeVisible()
 })
 
-test('reaches the leftovers lookup from the pantry search', async ({ page }) => {
-  await page.goto('/pantry')
-  await page.getByRole('link', { name: 'Find what uses it up' }).click()
-  await expect(page).toHaveURL('/leftovers')
-  await expect(page.getByRole('heading', { name: 'Use it up' })).toBeVisible()
+test('is reached from Recipes, and the old address still works', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'What can I make?' }).click()
+  await expect(page).toHaveURL('/pantry')
+  await page.goto('/leftovers?q=dill')
+  await expect(page).toHaveURL('/pantry?q=dill')
+  await expect(page.getByLabel('Ingredients on hand')).toHaveValue('dill')
 })

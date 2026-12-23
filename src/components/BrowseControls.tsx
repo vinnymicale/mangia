@@ -1,8 +1,9 @@
 'use client'
 
 import { useRouter, useSearchParams } from 'next/navigation'
+import { Heart } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { field } from '@/components/ui'
+import { button, field } from '@/components/ui'
 import { Select } from '@/components/Select'
 
 const SORTS = [
@@ -17,6 +18,8 @@ export interface RecipeFilterValue {
   sort: string
   /** As typed; empty for no limit. */
   maxMinutes: string
+  /** '1' for favorites only, empty for everything. */
+  favorites: string
 }
 
 /** The Recipes page's filters, kept in its URL. */
@@ -38,6 +41,7 @@ export function BrowseControls({ tags }: { tags: string[] }) {
         tag: params.get('tag') ?? '',
         sort: params.get('sort') ?? 'recent',
         maxMinutes: params.get('maxMinutes') ?? '',
+        favorites: params.get('favorites') ?? '',
       }}
       onChange={setParam}
       className="mb-7 xl:flex xl:items-start xl:justify-between xl:gap-8 xl:space-y-0"
@@ -48,7 +52,7 @@ export function BrowseControls({ tags }: { tags: string[] }) {
 /** Tag, sort and time, the same wherever recipes are chosen from. */
 export function RecipeFilters({
   tags,
-  value: { tag: active, sort, maxMinutes },
+  value: { tag: active, sort, maxMinutes, favorites },
   onChange,
   compact = false,
   className,
@@ -94,6 +98,15 @@ export function RecipeFilters({
           orderings, not membership -- so they stay as a quieter second row,
           or at the far end of the first where there is room. */}
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          aria-pressed={favorites === '1'}
+          onClick={() => onChange('favorites', favorites === '1' ? '' : '1')}
+          className={button({ variant: favorites === '1' ? 'primary' : 'secondary', size: 'sm' })}
+        >
+          <Heart className={cn('size-3.5', favorites === '1' && 'fill-current')} aria-hidden />
+          Favorites
+        </button>
         {compact && (
           <Select
             label="Tag"

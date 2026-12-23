@@ -7,19 +7,15 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 /**
- * Text tabs, as in the mockup. Pantry search and title search are different
- * questions -- "what can I cook?" versus "where is that recipe?" -- so the
- * nav input answers the second and Pantry gets its own tab for the first.
+ * One entry per job. `within` are the other pages an entry covers, reached from
+ * the tabs on the page itself.
  */
-const LINKS = [
-  { href: "/", label: "Recipes" },
-  { href: "/pantry", label: "Pantry" },
-  { href: "/list", label: "List" },
+const LINKS: { href: string; label: string; within?: string[] }[] = [
+  { href: "/", label: "Recipes", within: ["/pantry", "/recipes", "/search"] },
   { href: "/plan", label: "Plan" },
+  { href: "/list", label: "List" },
   { href: "/diary", label: "Diary" },
-  { href: "/staples", label: "Staples" },
-  { href: "/ingredients", label: "Ingredients" },
-  { href: "/settings", label: "Settings" },
+  { href: "/settings", label: "Settings", within: ["/staples", "/ingredients"] },
 ];
 
 export function Nav() {
@@ -54,9 +50,10 @@ export function Nav() {
         </Link>
 
         <ul className="flex flex-wrap items-center gap-0.5 lg:flex-nowrap max-lg:order-last max-lg:-mx-2.5 max-lg:w-full">
-          {LINKS.map(({ href, label }) => {
+          {LINKS.map(({ href, label, within = [] }) => {
             const active =
-              href === "/" ? pathname === "/" : pathname.startsWith(href);
+              pathname === href ||
+              [...(href === "/" ? [] : [href]), ...within].some((path) => pathname.startsWith(path));
             return (
               <li key={href}>
                 <Link

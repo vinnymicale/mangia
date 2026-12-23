@@ -26,9 +26,6 @@ export const toListView = (raw: string | undefined): ListView => (raw === 'aisle
 /** Whatever no section claims, at the end of the walk. */
 export const UNPLACED = 'Other'
 
-/** More of one recipe than anybody means to cook. */
-export const MAX_TIMES = 20
-
 /**
  * Groups lines by section in walking order, each keeping the order given.
  * `everySection` includes the empty ones, as places to move a line to.

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { db, ensureDbReady } from './client'
-import { normalizeIngredientName } from './ingredients'
+import { canonicalNames } from './ingredients'
+import { listStaples } from './staples'
 
 /**
  * Creates the FTS5 table and its sync triggers. Safe to call on every boot
@@ -65,12 +66,16 @@ export interface CoverageMatch {
 /**
  * Ranks recipes by how much of their ingredient list the given names cover.
  * Partial matches are kept so the UI can show "missing 1 ingredient".
+ *
+ * Staples are left out of the count unless they were typed: they are always
+ * there, so they are neither missing nor a sign that a recipe suits what is in
+ * the kitchen.
  */
 export async function matchByIngredients(
   names: string[],
   opts: { minCoverage?: number } = {},
 ): Promise<CoverageMatch[]> {
-  const have = new Set(names.map(normalizeIngredientName).filter((n) => n !== ''))
+  const have = new Set(await canonicalNames(names))
   if (have.size === 0) return []
 
   // Only recipes that use at least one of the given ingredients can score
@@ -80,16 +85,19 @@ export async function matchByIngredients(
     include: { ingredients: { include: { ingredient: true } } },
   })
 
+  const always = new Set((await listStaples()).map((staple) => staple.ingredientId))
   const minCoverage = opts.minCoverage ?? 0
   const matches: CoverageMatch[] = []
 
   for (const recipe of recipes) {
-    const totalCount = recipe.ingredients.length
-    if (totalCount === 0) continue
+    const counted = recipe.ingredients.filter(
+      (row) => have.has(row.ingredient.name) || !always.has(row.ingredientId),
+    )
+    const totalCount = counted.length
 
     const missing: string[] = []
     let haveCount = 0
-    for (const row of recipe.ingredients) {
+    for (const row of counted) {
       if (have.has(row.ingredient.name)) haveCount += 1
       else missing.push(row.ingredient.name)
     }

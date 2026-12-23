@@ -155,23 +155,24 @@ npm run db:studio   # browse the database
 
 ## Entering recipes
 
-Four doors, all on **Add**:
+**Add Recipe** has one box, which takes either of these:
 
-1. **Paste a block of ingredients.** Parsed locally with no model call.
-   Anything the parser is unsure of is flagged amber; one button sends only
-   those lines to the LLM.
-2. **Paste a URL.** JSON-LD is tried first; the model is a fallback. YouTube,
-   Instagram and TikTok links are read as videos instead — see below.
-3. **Photograph a card.** See below.
-4. **Type it out.** The same review table, starting empty.
+- **A link.** JSON-LD is tried first; the model is a fallback. YouTube,
+  Instagram and TikTok links are read as videos instead — see below.
+- **A recipe.** The title, times, ingredients and method are told apart on the
+  server with no model call, with or without headings. Only the ingredients
+  works too. Lines the parser is unsure of are flagged amber; one button sends
+  just those to the LLM. Anything it can't place goes in the notes.
+
+Below it you can **photograph a card** instead (see below), or type the recipe
+out from scratch.
 
 Every row keeps its original text, so nothing is lost to a bad parse.
 
 ### From a photo
 
 Upload or shoot a photo of a recipe — a card, a page, a sheet of someone's
-handwriting — and it is read into the same review form the other doors lead
-to, filled in and waiting to be corrected. The photo stays above the form,
+handwriting — and it is read into the same review form as everything else, filled in and waiting to be corrected. The photo stays above the form,
 collapsible, so the reading can be checked against the card without leaving
 the page. Nothing is saved until you press save.
 
@@ -238,17 +239,20 @@ lifts the limit.
 
 ## Around the app
 
-- **Recipes** — the library: sort by recency or total time, filter by tag or
-  by how many minutes you have. **Search** covers titles, descriptions,
+- **Recipes** — the library: sort by recency or total time, filter by tag, by
+  how many minutes you have, or to your favorites, marked with the heart. What
+  the plan has for dinner today is at the top, with a button to cook it. **Search** covers titles, descriptions,
   ingredients, method and notes.
 - **A recipe** — a cook view that splits the method into checkable steps, a
   print card, editing, a log of when it was cooked with notes, and the
-  original photo if one was kept.
-- **Pantry** — "what can I make?" Enter what you have; recipes are ranked on
-  how little is missing.
-- **Leftovers** — the other way round: "what uses this?" Name the half tub of
-  ricotta and see recipes ranked on how little else they need.
-- **Plan** — the weeks ahead: drop recipes and meals onto days.
+  original photo if one was kept. Use − and + by **Serves** to make it for more
+  or fewer people: the ingredients, the cook view, the print card and **Add to
+  list** all follow. Amounts written inside the steps stay as they are.
+- **What can I make?** — a tab on Recipes. List what you have and recipes are
+  ranked on how much of them it covers, or name one thing, such as half a tub
+  of ricotta, to see what uses it up. Staples never count as missing.
+- **Plan** — the weeks ahead: drop recipes and meals onto days. A recipe's name
+  opens it for the servings planned.
 - **List** — the one shopping list, kept going from week to week. Type things
   in, use **Add to list** on any recipe or its card, or fill it from a week's
   plan. Ingredients merge across recipes, and staples are left off. Checked
@@ -262,11 +266,10 @@ lifts the limit.
   marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.
-- **Staples** — what you always have on hand, plus a tag editor for renaming
-  and merging tags.
-- **Ingredients** — the nutrition values described above.
 - **Settings** — the LLM, the FoodData Central key, recipes per week and diet,
-  and backups.
+  and backups. Its other tabs are **Staples & tags**, for what you always have on
+  hand and for renaming and merging tags, and **Ingredients**, the nutrition
+  values described above.
 
 ### Backups
 

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { db } from './client'
 import { applySettings, type SettingKey } from '@/lib/config'
 import { getSettings } from './settings'
-import { createRecipe } from './recipes'
+import { createRecipe, setFavorite } from './recipes'
 import { setRecipePhoto, isPhotoMimeType } from './photos'
 import { resolveIngredientsIn, normalizeIngredientName } from './ingredients'
 import {
@@ -60,6 +60,8 @@ export interface ExportedRecipe {
   ingredients: ExportedIngredient[]
   cookLog: ExportedCook[]
   photo?: ExportedPhoto | null
+  /** Optional on read, like `photo`. */
+  favorite?: boolean
   /** Per-serving values the cook entered. Optional on read, like `photo`. */
   nutritionOverride?: NutritionOverride | null
 }
@@ -136,6 +138,7 @@ function serialize(row: RecipeRow): ExportedRecipe {
     instructions: row.instructions,
     notes: row.notes,
     lastCookedAt: row.lastCookedAt?.toISOString() ?? null,
+    favorite: row.favorite,
     tags: row.tags.map((link) => link.tag.name),
     ingredients: row.ingredients.map((link) => ({
       quantity: link.quantity,
@@ -328,6 +331,8 @@ export async function importRecipeDocument(doc: ExportDocument): Promise<ImportR
     ) {
       await setRecipePhoto(id, Buffer.from(entry.photo.data, 'base64'), entry.photo.mimeType)
     }
+
+    if (entry.favorite === true) await setFavorite(id, true)
 
     const override = NutritionOverrideSchema.safeParse(entry.nutritionOverride)
     if (override.success) await setOverride(id, override.data)

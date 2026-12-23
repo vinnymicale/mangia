@@ -1,5 +1,6 @@
 import { listIngredientNutrition } from '@/lib/db/nutrition'
 import { IngredientNutritionTable } from '@/components/nutrition/IngredientNutritionTable'
+import { PageTabs } from '@/components/PageTabs'
 import { PageTitle } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
@@ -13,6 +14,7 @@ export default async function IngredientsPage() {
 
   return (
     <>
+      <PageTabs group="Settings" current="/ingredients" />
       <PageTitle
         count={rows.length === 1 ? '1 ingredient' : `${rows.length} ingredients`}
         lede="Nutrition per ingredient, used for every recipe's macro estimate. A change here applies everywhere."

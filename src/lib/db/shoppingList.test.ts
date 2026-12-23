@@ -271,6 +271,23 @@ describe('the shopping list', () => {
     expect(await lines()).toEqual(['0.25 cup flour'])
   })
 
+  it('buys for part of a recipe, and for one and a half', async () => {
+    const { addRecipeToList, setRecipeTimes, recipesOnList, removeRecipeFromList } = await load()
+    const a = await recipe('A', [ing('flour', 2, 'cup'), ing('honey', null, null)])
+    expect(await addRecipeToList(a, 1.5)).toBe('added')
+    expect(await lines()).toEqual(['3 cup flour', 'honey'])
+    expect((await recipesOnList()).get(a)).toBe(1.5)
+    expect(await setRecipeTimes(a, 2)).toBe(2)
+    expect(await lines()).toEqual(['4 cup flour', 'honey'])
+    expect(await setRecipeTimes(a, 0.5)).toBe(0.5)
+    expect(await lines()).toEqual(['1 cup flour', 'honey'])
+    // Thirds do not add up exactly, and must not leave a sliver behind.
+    await setRecipeTimes(a, 5 / 3)
+    await setRecipeTimes(a, 2 / 3)
+    await removeRecipeFromList(a)
+    expect(await lines()).toEqual([])
+  })
+
   it('counts what is bought when the number changes, and never buys it twice', async () => {
     const { addRecipeToList, setRecipeTimes } = await load()
     const a = await recipe('A', [ing('kale', 1, 'cup'), ing('leek', 1, null)])
@@ -364,6 +381,27 @@ describe('the shopping list', () => {
     const NOW = new Date(2026, 11, 22, 12)
     const plan = async (name: string, recipeId: string | null) =>
       (await load()).createPlanItem({ weekStart: WEEK, name, kind: 'recipe', source: 'mangia', recipeId })
+
+    it('buys for the servings planned, and plans for the servings bought', async () => {
+      const { db, createPlanItem, setPlanItemServings, addWeekToList, addRecipeToList, planListRecipes } = await load()
+      const a = await recipe('A', [ing('kale', 4, 'cup')])
+      await db.recipe.update({ where: { id: a }, data: { servings: 4 } })
+      const item = await createPlanItem({
+        weekStart: WEEK, name: 'A', kind: 'recipe', source: 'mangia', recipeId: a, servings: 4,
+      })
+      await setPlanItemServings(item.id, 6)
+      await addRecipeToList(a)
+      // One is on the list already, so only the other half is added.
+      expect(await addWeekToList(WEEK, NOW)).toBe(1)
+      expect(await lines()).toEqual(['6 cup kale'])
+      expect(await planListRecipes(WEEK, [a], NOW)).toBe(0)
+
+      const later = new Date('2026-12-28T00:00:00Z')
+      expect(await planListRecipes(later, [a], NOW)).toBe(1)
+      expect((await db.planItem.findFirstOrThrow({ where: { weekStart: later } })).servings).toBe(6)
+      expect(await planListRecipes(later, [a], NOW)).toBe(0)
+      expect(await addWeekToList(later, NOW)).toBe(0)
+    })
 
     it('adds each planned recipe once, even after it is bought and cleared', async () => {
       const { addWeekToList, clearCheckedItems } = await load()

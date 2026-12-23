@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronUp } from 'lucide-react'
 import { button, card } from '@/components/ui'
+import { formatTimes } from '@/lib/scale'
 import { cn } from '@/lib/utils'
 import type { WeekRecipe } from '@/lib/db/plan'
 import RemoveButton from '@/app/plan/RemoveButton'
@@ -102,6 +103,7 @@ export default function YourWeek({
               <li key={pick.itemId} className="flex items-center gap-2 py-2 pr-2 pl-5">
                 <div className="min-w-0 flex-1 text-sm">
                   {pick.name}
+                  {pick.recipeId !== null && pick.times !== 1 && ` ×${formatTimes(pick.times)}`}
                   {pick.recipeId === null && (
                     <p className="text-[12px] text-(--color-ink-2)">
                       Not in your recipes, so not on the list

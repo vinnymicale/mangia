@@ -7,6 +7,7 @@ import { resolveIngredient, findUnknownNames, normalizeIngredientName } from './
 import { listWeekRecipes, titleKey } from './plan'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
 import { UNPLACED, moveLine } from '@/lib/list-shared'
+import { EPSILON } from '@/lib/scale'
 import {
   normalizeUnit,
   areUnitsCompatible,
@@ -192,7 +193,7 @@ async function recipeProgress(
       const counts = tally(own)
         .filter((group) => wanted.some((row) => row.ingredientId === group.ingredientId))
         .map((group) => group.times)
-      const times = counts.length === 0 ? 1 : Math.min(...counts)
+      const times = counts.length === 0 ? 1 : Number(Math.min(...counts).toFixed(6))
       const state = own.some((s) => s.item.checked) ? 'started' : 'unbought'
       return [recipeId, { state, times }]
     }),
@@ -242,22 +243,22 @@ export async function recipesOnList(tx: Tx = db): Promise<Map<string, number>> {
 
 /**
  * Puts recipes on the list, staples left off, and returns how many lines that
- * touched. An id given twice is cooked twice, so it counts twice.
+ * touched. A recipe given twice is cooked twice, so it counts twice.
  *
  * Amounts are added to a line already there only while it is unbought. A
  * checked line is a record of what is in the basket and stays as it is, so
  * needing more of it starts a new line. A typed line stays as it was typed.
  *
- * `needs` can leave out ingredients there is already enough of.
+ * `short` can ask for less of an ingredient there is already some of, or none.
  */
 async function addRecipes(
   tx: Tx,
-  recipeIds: string[],
-  needs: (item: MergedItem) => boolean = () => true,
+  wantedRecipes: { recipeId: string; times: number }[],
+  short: (item: MergedItem, times: number) => number = (_item, times) => times,
 ): Promise<number> {
   const [recipes, staples] = await Promise.all([
     tx.recipe.findMany({
-      where: { id: { in: recipeIds } },
+      where: { id: { in: wantedRecipes.map((entry) => entry.recipeId) } },
       include: { ingredients: { include: { ingredient: true }, orderBy: { sortOrder: 'asc' } } },
     }),
     tx.pantryStaple.findMany({ select: { ingredientId: true } }),
@@ -265,7 +266,7 @@ async function addRecipes(
   const always = new Set(staples.map((staple) => staple.ingredientId))
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
   // One recipe at a time, so each line knows how much each recipe wanted.
-  const wanted = recipeIds.flatMap((recipeId) =>
+  const wanted = wantedRecipes.flatMap(({ recipeId, times }) =>
     mergeIngredients(
       (byId.get(recipeId)?.ingredients ?? [])
         .filter((row) => !always.has(row.ingredientId))
@@ -279,8 +280,12 @@ async function addRecipes(
           rawText: row.rawText,
         })),
     )
-      .filter(needs)
-      .map((item) => ({ ...item, recipeId })),
+      .map((item) => {
+        const count = short(item, times)
+        const quantity = item.quantity === null ? null : item.quantity * count
+        return { ...item, quantity, recipeId, count }
+      })
+      .filter((item) => item.count > EPSILON),
   )
 
     await ensureList(tx)
@@ -290,7 +295,7 @@ async function addRecipes(
     })
     let sortOrder = lines.at(-1)?.sortOrder ?? -1
 
-    for (const { recipeId, ...item } of wanted) {
+    for (const { recipeId, count, ...item } of wanted) {
       const note = item.rawTexts.join('; ')
       const line = lines.find(
         (row) =>
@@ -311,7 +316,7 @@ async function addRecipes(
               unit: item.unit,
               note,
               sortOrder,
-              sources: { create: { recipeId, quantity: item.quantity } },
+              sources: { create: { recipeId, quantity: item.quantity, times: count } },
             },
           }),
         )
@@ -333,24 +338,25 @@ async function addRecipes(
       const quantity = share === null ? (source?.quantity ?? null) : (source?.quantity ?? 0) + share
       await tx.shoppingItemSource.upsert({
         where: { shoppingListItemId_recipeId: key },
-        create: { ...key, quantity },
-        update: { quantity, times: { increment: 1 } },
+        create: { ...key, quantity, times: count },
+        update: { quantity, times: { increment: count } },
       })
     }
   return wanted.length
 }
 
 /**
- * Adds one recipe. `already` when it is on the list and not yet shopped for, and
+ * Adds one recipe, `times` over. `already` when it is on the list and not yet shopped for, and
  * `nothing` when everything in it is a staple. Null when there is no such recipe.
  */
 export async function addRecipeToList(
   recipeId: string,
+  times = 1,
 ): Promise<'added' | 'already' | 'nothing' | null> {
   return db.$transaction(async (tx) => {
     if ((await tx.recipe.count({ where: { id: recipeId } })) === 0) return null
     if ((await recipesOnList(tx)).has(recipeId)) return 'already'
-    return (await addRecipes(tx, [recipeId])) > 0 ? 'added' : 'nothing'
+    return (await addRecipes(tx, [{ recipeId, times }])) > 0 ? 'added' : 'nothing'
   }, SLOW)
 }
 
@@ -376,20 +382,20 @@ export async function setRecipeTimes(recipeId: string, times: number): Promise<n
     for (const group of groups) {
       let extra = group.times - times
       for (const source of group.sources) {
-        if (extra <= 0) break
+        if (extra <= EPSILON) break
         if (source.item.checked) continue
         const off = Math.min(extra, source.times)
         await takeOff(tx, source, off)
         extra -= off
       }
     }
-    for (let step = now + 1; step <= times; step += 1) {
-      await addRecipes(tx, [recipeId], (item) => {
+    if (times > now + EPSILON) {
+      await addRecipes(tx, [{ recipeId, times }], (item) => {
         const group = groups.find(
           (other) =>
             other.ingredientId === item.ingredientId && unitsMerge(other.unit, item.unit),
         )
-        return (group?.times ?? 0) < step
+        return times - (group?.times ?? 0)
       })
     }
     return (await recipesOnList(tx)).get(recipeId) ?? 0
@@ -399,7 +405,7 @@ export async function setRecipeTimes(recipeId: string, times: number): Promise<n
 /** Takes a recipe off a line some number of times, and the line too if nothing else wants it. */
 async function takeOff(tx: Tx, source: Source, times: number): Promise<void> {
   const { item, recipeId } = source
-  const all = times >= source.times
+  const all = times >= source.times - EPSILON
   if (all && (await tx.shoppingItemSource.count({ where: { shoppingListItemId: item.id } })) === 1) {
     await tx.shoppingListItem.delete({ where: { id: item.id } })
     return
@@ -464,7 +470,7 @@ export async function removeRecipeFromList(recipeId: string): Promise<void> {
 
 /**
  * Puts a week's planned recipes on the list, each once however often this is
- * asked. A recipe already added from its own page is not added again, but only
+ * asked, for the servings planned that week. A recipe already added from its own page is not added again, but only
  * while none of it is bought: anything less may be left over from another
  * week, and a doubled line is easier to spot than a missing one. Returns how
  * many recipes were new.
@@ -473,26 +479,23 @@ export async function addWeekToList(week: Date, now: Date): Promise<number> {
   return db.$transaction(async (tx) => {
     const [picks, progress] = await Promise.all([listWeekRecipes(week, tx), recipeProgress(tx)])
     const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed)
-    // How many of what is on the list no planned entry accounts for yet.
+    // How much of what is on the list no planned entry accounts for yet.
     const spare = new Map(
       [...progress].flatMap(([id, { state, times }]) =>
         state === 'unbought' ? [[id, times] as const] : [],
       ),
     )
-    for (const { recipeId, listed } of picks) {
-      if (listed && recipeId !== null) spare.set(recipeId, (spare.get(recipeId) ?? 0) - 1)
+    for (const { recipeId, listed, times } of picks) {
+      if (listed && recipeId !== null) spare.set(recipeId, (spare.get(recipeId) ?? 0) - times)
     }
 
-    const adding: string[] = []
-    for (const { recipeId } of fresh) {
+    const adding: { recipeId: string; times: number }[] = []
+    for (const { recipeId, times } of fresh) {
       if (recipeId === null) continue
-      const left = spare.get(recipeId) ?? 0
-      if (left > 0) {
-        // That one is this one. Planned more often than it is listed still counts.
-        spare.set(recipeId, left - 1)
-        continue
-      }
-      adding.push(recipeId)
+      // That one is this one. Planned for more than is listed adds the rest.
+      const left = Math.max(0, spare.get(recipeId) ?? 0)
+      spare.set(recipeId, left - times)
+      if (times - left > EPSILON) adding.push({ recipeId, times: times - left })
     }
     if (adding.length > 0) await addRecipes(tx, adding)
     await tx.planItem.updateMany({
@@ -505,8 +508,9 @@ export async function addWeekToList(week: Date, now: Date): Promise<number> {
 
 /**
  * The other way round: puts recipes from the list in a week's pool, and returns
- * how many entries that made. A recipe on the list twice is planned twice, and
- * what the week already has counts, so asking again adds nothing. They are
+ * how many entries that made. A recipe on the list twice is planned twice, one on
+ * it one and a half times is one entry with servings to match, and what the
+ * week already has counts, so asking again adds nothing. They are
  * marked as listed, so the week does not ask for their ingredients again.
  */
 export async function planListRecipes(week: Date, recipeIds: string[], now: Date): Promise<number> {
@@ -527,14 +531,27 @@ export async function planListRecipes(week: Date, recipeIds: string[], now: Date
       if (recipe === undefined) continue
       const times = onList.get(id) ?? 1
       const there = picks.filter((pick) => pick.recipeId === id)
-      const unlisted = there.filter((pick) => !pick.listed)
-      // Planned more often than it is listed: the rest still needs shopping for.
-      const covered = unlisted.slice(0, Math.max(0, times - (there.length - unlisted.length)))
+      const sum = (all: typeof there) => all.reduce((total, pick) => total + pick.times, 0)
+      // Planned for more than is listed: the rest still needs shopping for.
+      let left = times - sum(there.filter((pick) => pick.listed))
+      const covered = there.filter((pick) => {
+        if (pick.listed || pick.times > left + EPSILON) return false
+        left -= pick.times
+        return true
+      })
       await tx.planItem.updateMany({
         where: { id: { in: covered.map((pick) => pick.itemId) } },
         data: { listedAt: now },
       })
-      for (let count = there.length; count < times; count += 1) {
+      const missing = times - sum(there)
+      // Short by less than a whole one is the same dish made bigger, not another.
+      if (missing < EPSILON || (there.length > 0 && missing < 1 - EPSILON)) continue
+      const entries = Math.max(1, Math.floor(missing + EPSILON))
+      const servings =
+        recipe.servings === null
+          ? null
+          : Math.max(1, Math.round((recipe.servings * missing) / entries))
+      for (let count = 0; count < entries; count += 1) {
         await tx.planItem.create({
           data: {
             weekStart: startOfWeek(week),
@@ -542,7 +559,7 @@ export async function planListRecipes(week: Date, recipeIds: string[], now: Date
             kind: 'recipe',
             source: 'mangia',
             recipeId: id,
-            servings: recipe.servings,
+            servings,
             listedAt: now,
           },
         })

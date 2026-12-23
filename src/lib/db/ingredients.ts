@@ -108,6 +108,21 @@ export async function findUnknownNames(names: string[]): Promise<string[]> {
 }
 
 /**
+ * The names recipes are saved under, for names as somebody typed them. Only
+ * reads: a name nothing knows comes back as it is.
+ */
+export async function canonicalNames(names: string[]): Promise<string[]> {
+  const wanted = [...new Set(names.map(normalizeIngredientName).filter((n) => n !== ''))]
+  if (wanted.length === 0) return []
+  const aliases = await db.ingredientAlias.findMany({
+    where: { alias: { in: wanted } },
+    select: { alias: true, ingredient: { select: { name: true } } },
+  })
+  const byAlias = new Map(aliases.map((row) => [row.alias, row.ingredient.name]))
+  return [...new Set(wanted.map((name) => byAlias.get(name) ?? name))]
+}
+
+/**
  * Point `alias` at the canonical ingredient named `canonicalName`, creating
  * that ingredient if it does not exist yet. The UI collects a name, not an
  * id, so the resolution belongs here rather than in every caller.

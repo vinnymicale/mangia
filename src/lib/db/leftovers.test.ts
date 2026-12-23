@@ -86,6 +86,14 @@ describe('recipesUsing', () => {
     expect(await recipesUsing('saffron')).toEqual([])
   })
 
+  it('does not list staples among what else is needed', async () => {
+    const { addStaple, removeStaple } = await import('./staples')
+    const { id } = await addStaple('flour')
+    const pancakes = (await recipesUsing('ricotta')).find((r) => r.title === 'Ricotta Pancakes')!
+    expect(pancakes.otherIngredients).toEqual(['egg'])
+    await removeStaple(id)
+  })
+
   it('returns nothing for a blank name', async () => {
     expect(await recipesUsing('   ')).toEqual([])
   })

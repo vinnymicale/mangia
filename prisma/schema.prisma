@@ -18,6 +18,7 @@ model Recipe {
   instructions String    @default("")
   notes        String?
   lastCookedAt DateTime?
+  favorite     Boolean   @default(false)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -234,8 +235,9 @@ model ShoppingItemSource {
   recipeId           String
   /// This recipe's share of the line, in the line's unit. Null when it gave none.
   quantity           Float?
-  /// How many times over the recipe is counted in that share.
-  times              Int    @default(1)
+  /// How many times over the recipe is counted in that share. 1.5 is a recipe
+  /// for four made for six.
+  times              Float  @default(1)
 
   item   ShoppingListItem @relation(fields: [shoppingListItemId], references: [id], onDelete: Cascade)
   recipe Recipe           @relation(fields: [recipeId], references: [id], onDelete: Cascade)

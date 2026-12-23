@@ -2,25 +2,13 @@
 
 import { useState } from 'react'
 import { RecipeForm, EMPTY_RECIPE, type RecipeFormValue } from '@/components/RecipeForm'
-import type { ParsedIngredient } from '@/lib/parsing/types'
+import { findLink } from '@/lib/import/pastedRecipe'
 import type { RecipeDraft } from '@/lib/llm/types'
-import { PhotoImportTab, type PhotoImportOutcome } from '@/components/PhotoImportTab'
+import { PhotoImportTab, toFormValue, type PhotoImportOutcome } from '@/components/PhotoImportTab'
 import { PageTitle, button, field } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
 type Door = 'choose' | 'form'
-type Tab = 'paste' | 'url' | 'photo'
-
-/**
- * The assisted ways into a recipe. Paste leads because it is the fastest path
- * and the one that needs no network; typing it out is the fallback, so it sits
- * below the tabs rather than competing with them.
- */
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'paste', label: 'Paste ingredients' },
-  { id: 'url', label: 'Import URL' },
-  { id: 'photo', label: 'From a photo' },
-]
 
 function draftToForm(draft: RecipeDraft, sourceUrl: string | null): RecipeFormValue {
   return {
@@ -100,10 +88,8 @@ function VideoSource({ method }: { method: VideoMethod }) {
 
 export default function NewRecipePage() {
   const [door, setDoor] = useState<Door>('choose')
-  const [tab, setTab] = useState<Tab>('paste')
   const [initial, setInitial] = useState<RecipeFormValue>(EMPTY_RECIPE)
-  const [blob, setBlob] = useState('')
-  const [url, setUrl] = useState('')
+  const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   /** Set only on the photo route; it is what the form shows above itself. */
@@ -111,33 +97,32 @@ export default function NewRecipePage() {
   /** Set only when the imported URL turned out to be a video. */
   const [videoMethod, setVideoMethod] = useState<VideoMethod | null>(null)
 
-  async function pasteBlob() {
-    const response = await fetch('/api/parse-ingredients', {
+  const link = findLink(text)
+
+  async function post(path: string, payload: object) {
+    const response = await fetch(path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: blob }),
+      body: JSON.stringify(payload),
     })
     const body = await response.json()
-    setInitial({ ...EMPTY_RECIPE, ingredients: body.ingredients as ParsedIngredient[] })
-    setDoor('form')
+    if (!response.ok) throw new Error(body.error ?? 'That could not be read.')
+    return body
   }
 
-  async function importUrl() {
+  /** A link is fetched and read; anything else is the recipe itself. */
+  async function read() {
     setBusy(true)
     setError(null)
     try {
-      const response = await fetch('/api/import', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url }),
-      })
-      const body = await response.json()
-      if (!response.ok) throw new Error(body.error ?? 'Import failed.')
-      const method = body.method as string
-      setVideoMethod(
-        method === 'video-caption' || method === 'video-model' ? method : null,
-      )
-      setInitial(draftToForm(body.draft as RecipeDraft, body.sourceUrl))
+      if (link !== null) {
+        const body = await post('/api/import', { url: link })
+        const method = body.method as string
+        setVideoMethod(method === 'video-caption' || method === 'video-model' ? method : null)
+        setInitial(draftToForm(body.draft as RecipeDraft, body.sourceUrl))
+      } else {
+        setInitial(toFormValue((await post('/api/parse-recipe', { text })).draft, null))
+      }
       setDoor('form')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
@@ -166,118 +151,62 @@ export default function NewRecipePage() {
 
   return (
     <div className="mx-auto max-w-[640px]">
-      <PageTitle lede="Import from a URL, paste an ingredient block, photograph a card, or fill in the details by hand.">
+      <PageTitle lede="Paste a link or a recipe. You can correct everything before it is saved.">
         New recipe
       </PageTitle>
 
-      {/* Tabs rather than stacked cards: the doors are alternatives, so showing
-          one at a time is closer to how the choice is actually made. */}
-      <div
-        role="tablist"
-        aria-label="How to add a recipe"
-        className="mb-8 flex border-b-2 border-(--color-border)"
-      >
-        {TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`addtab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`addpanel-${id}`}
-            onClick={() => setTab(id)}
-            className={cn(
-              '-mb-0.5 border-b-2 px-5 py-2.5 text-sm transition-colors',
-              tab === id
-                ? 'border-(--color-accent) font-semibold text-(--color-accent)'
-                : 'border-transparent font-medium text-(--color-ink-2) hover:text-(--color-ink)',
-            )}
+      <section aria-label="Paste a recipe">
+        <textarea
+          aria-label="Link or recipe"
+          rows={9}
+          className={cn(field, 'leading-relaxed')}
+          placeholder={'https://…\n\nor the recipe itself: its title, ingredients and steps, or only the ingredients'}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <p className="mt-2.5 text-[13px] leading-[1.55] text-(--color-ink-2)">
+          Links to YouTube, Instagram and TikTok work too. A pasted recipe is sorted out on your own
+          server, without AI.
+        </p>
+        {error && (
+          <p
+            role="alert"
+            className="mt-4 rounded-lg bg-(--color-alert-soft) px-4 py-3 text-sm text-(--color-alert)"
           >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'paste' && (
-        <section role="tabpanel" id="addpanel-paste" aria-labelledby="addtab-paste">
-          <p className="mb-4 text-sm text-(--color-ink-2)">
-            One per line. Parsed instantly — nothing leaves your server.
+            {error}
           </p>
-          <textarea
-            aria-label="Ingredient list"
-            rows={7}
-            className={cn(field, 'font-mono text-sm leading-relaxed')}
-            placeholder={'500g spaghetti\n1kg small clams, cleaned\n4 garlic cloves, thinly sliced…'}
-            value={blob}
-            onChange={(event) => setBlob(event.target.value)}
-          />
+        )}
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled={blob.trim() === ''}
-            onClick={() => void pasteBlob()}
-            className={cn(button(), 'mt-5')}
+            disabled={busy || text.trim() === ''}
+            onClick={() => void read()}
+            className={button()}
           >
-            Parse ingredients
+            {busy ? 'Reading…' : link !== null ? 'Import from link' : 'Continue'}
           </button>
-        </section>
-      )}
+          <button
+            type="button"
+            onClick={() => setDoor('form')}
+            className={button({ variant: 'ghost' })}
+          >
+            Type it out instead
+          </button>
+        </div>
+      </section>
 
-      {tab === 'url' && (
-        <section role="tabpanel" id="addpanel-url" aria-labelledby="addtab-url">
-          <div className="flex flex-wrap gap-2.5">
-            <input
-              aria-label="Recipe URL"
-              type="url"
-              placeholder="https://…"
-              className={cn(field, 'min-w-0 flex-1')}
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-            />
-            <button
-              type="button"
-              disabled={busy || url.trim() === ''}
-              onClick={() => void importUrl()}
-              className={button()}
-            >
-              {busy ? 'Importing…' : 'Import'}
-            </button>
-          </div>
-          <p className="mt-3.5 text-[13px] leading-[1.55] text-(--color-ink-2)">
-            Structured recipe data is used when the site publishes it; otherwise
-            the page is read by your configured model. A YouTube, Instagram or
-            TikTok link is read as a video — its caption first, the video
-            itself if the caption comes up short.
-          </p>
-          {error && (
-            <p
-              role="alert"
-              className="mt-4 rounded-lg bg-(--color-alert-soft) px-4 py-3 text-sm text-(--color-alert)"
-            >
-              {error}
-            </p>
-          )}
-        </section>
-      )}
-
-      {tab === 'photo' && (
-        <section role="tabpanel" id="addpanel-photo" aria-labelledby="addtab-photo">
-          <PhotoImportTab
-            onParsed={(outcome) => {
-              setPhoto(outcome)
-              setInitial(outcome.value)
-              setDoor('form')
-            }}
-          />
-        </section>
-      )}
-
-      <button
-        type="button"
-        onClick={() => setDoor('form')}
-        className={cn(button({ variant: 'ghost' }), 'mt-8 px-0')}
-      >
-        Or type it out from scratch
-      </button>
+      <section aria-labelledby="from-photo" className="mt-10 border-t border-(--color-border) pt-8">
+        <h2 id="from-photo" className="mb-3 text-xl font-bold">
+          Or use a photo
+        </h2>
+        <PhotoImportTab
+          onParsed={(outcome) => {
+            setPhoto(outcome)
+            setInitial(outcome.value)
+            setDoor('form')
+          }}
+        />
+      </section>
     </div>
   )
 }

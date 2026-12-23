@@ -16,6 +16,7 @@ export interface PickableRecipe {
   cookedAt: number | null
   tags: string[]
   ingredients: string[]
+  favorite: boolean
 }
 
 /** Few enough to take in at a glance; the rest are a search away. */
@@ -34,6 +35,7 @@ function findRecipes(recipes: PickableRecipe[], query: string, filters: RecipeFi
   const found = recipes.filter((recipe) => {
     if (filters.tag !== '' && !recipe.tags.includes(filters.tag)) return false
     if (max > 0 && recipe.minutes > max) return false
+    if (filters.favorites === '1' && !recipe.favorite) return false
     const text = [recipe.title, recipe.description, ...recipe.tags, ...recipe.ingredients]
       .join(' ')
       .toLowerCase()
@@ -50,7 +52,9 @@ export function RecipePicker({ recipes, onList }: {
   onList: Record<string, number>
 }) {
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<RecipeFilterValue>({ tag: '', sort: 'recent', maxMinutes: '' })
+  const [filters, setFilters] = useState<RecipeFilterValue>({
+    tag: '', sort: 'recent', maxMinutes: '', favorites: '',
+  })
   const [shown, setShown] = useState(PAGE)
 
   const tags = useMemo(

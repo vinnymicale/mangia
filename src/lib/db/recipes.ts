@@ -164,12 +164,19 @@ export async function markCooked(id: string): Promise<Date | null> {
   return count > 0 ? cookedAt : null
 }
 
+/** Marks a recipe as a favorite or not. False when there is no such recipe. */
+export async function setFavorite(id: string, favorite: boolean): Promise<boolean> {
+  const { count } = await db.recipe.updateMany({ where: { id }, data: { favorite } })
+  return count > 0
+}
+
 export type RecipeSort = 'recent' | 'title' | 'time' | 'cooked'
 
 export async function listRecipes(opts: {
   sort?: RecipeSort
   tag?: string
   maxMinutes?: number
+  favorites?: boolean
 } = {}) {
   // Total time is prep + cook and either may be null, which SQLite can express
   // with COALESCE but Prisma's orderBy cannot. Sorting and filtering on it
@@ -188,7 +195,10 @@ export async function listRecipes(opts: {
         : { createdAt: 'desc' as const }
 
   return db.recipe.findMany({
-    where: opts.tag ? { tags: { some: { tag: { name: opts.tag } } } } : undefined,
+    where: {
+      ...(opts.tag ? { tags: { some: { tag: { name: opts.tag } } } } : {}),
+      ...(opts.favorites ? { favorite: true } : {}),
+    },
     orderBy,
     include: { tags: { include: { tag: true } } },
   })
@@ -200,6 +210,7 @@ export async function listPickableRecipes() {
     orderBy: { createdAt: 'desc' },
     select: {
       id: true, title: true, description: true, prepMinutes: true, cookMinutes: true, lastCookedAt: true,
+      favorite: true,
       tags: { select: { tag: { select: { name: true } } } },
       ingredients: { select: { ingredient: { select: { name: true } } } },
     },
@@ -210,12 +221,18 @@ export async function listPickableRecipes() {
     description: recipe.description,
     minutes: (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0),
     cookedAt: recipe.lastCookedAt?.getTime() ?? null,
+    favorite: recipe.favorite,
     tags: recipe.tags.map((link) => link.tag.name),
     ingredients: recipe.ingredients.map((link) => link.ingredient.name),
   }))
 }
 
-async function listByTotalTime(opts: { sort?: RecipeSort; tag?: string; maxMinutes?: number }) {
+async function listByTotalTime(opts: {
+  sort?: RecipeSort
+  tag?: string
+  maxMinutes?: number
+  favorites?: boolean
+}) {
   const conditions: string[] = []
   const params: unknown[] = []
 
@@ -230,6 +247,8 @@ async function listByTotalTime(opts: { sort?: RecipeSort; tag?: string; maxMinut
     conditions.push('(COALESCE(r.prepMinutes, 0) + COALESCE(r.cookMinutes, 0)) <= ?')
     params.push(opts.maxMinutes)
   }
+
+  if (opts.favorites) conditions.push('r.favorite = 1')
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
   const order =

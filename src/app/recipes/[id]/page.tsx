@@ -8,11 +8,14 @@ import { hasRecipePhoto } from '@/lib/db/photos'
 import { BackLink, button, card } from '@/components/ui'
 import { AddToList } from '@/components/AddToList'
 import { DeleteButton } from '@/components/DeleteButton'
+import { FavoriteButton } from '@/components/FavoriteButton'
+import { ServingsControl } from '@/components/ServingsControl'
 import { CookHistory } from '@/components/CookHistory'
 import { NutritionDialog } from '@/components/nutrition/NutritionDialog'
 import { resolveConfig } from '@/lib/config'
 import { formatNutrientValue } from '@/lib/nutrition/format'
 import { getRecipeNutrition } from '@/lib/nutrition/resolve'
+import { readScale, scaleQuantity, servingsQuery } from '@/lib/scale'
 import {
   cn,
   formatMinutes,
@@ -40,12 +43,16 @@ function Stat({ term, children }: { term: string; children: React.ReactNode }) {
 
 export default async function RecipePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ servings?: string | string[] }>
 }) {
   const { id } = await params
   const recipe = await getRecipe(id)
   if (recipe === null) notFound()
+  const scale = readScale(recipe.servings, (await searchParams).servings)
+  const scaled = scale.factor !== 1
 
   const cookLog = await listCookLog(recipe.id)
   // Only whether one exists: the bytes are served by their own route, so the
@@ -57,7 +64,7 @@ export default async function RecipePage({
   const aiConfigured = Boolean((await resolveConfig()).llm.apiKey)
 
   const quantities = recipe.ingredients.map((row) =>
-    [formatQuantity(row.quantity), row.unit].filter(Boolean).join(' '),
+    [formatQuantity(scaleQuantity(row.quantity, scale.factor)), row.unit].filter(Boolean).join(' '),
   )
   // The quantity column is as wide as the longest measure, so "2 tablespoon"
   // stays on one line and the names still start at one edge. The rows are
@@ -98,7 +105,7 @@ export default async function RecipePage({
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
-                href={`/recipes/${recipe.id}/cook`}
+                href={`/recipes/${recipe.id}/cook${servingsQuery(scale)}`}
                 className={button({ size: 'lg' })}
               >
                 <ChefHat className="size-4" aria-hidden />
@@ -107,6 +114,11 @@ export default async function RecipePage({
               <AddToList
                 recipe={{ id: recipe.id, title: recipe.title }}
                 onList={(await recipesOnList()).get(recipe.id) ?? 0}
+                want={scaled ? scale.factor : undefined}
+              />
+              <FavoriteButton
+                recipe={{ id: recipe.id, title: recipe.title }}
+                favorite={recipe.favorite}
               />
               <Link
                 href={`/recipes/${recipe.id}/edit`}
@@ -116,7 +128,7 @@ export default async function RecipePage({
                 Edit
               </Link>
               <Link
-                href={`/recipes/${recipe.id}/print`}
+                href={`/recipes/${recipe.id}/print${servingsQuery(scale)}`}
                 className={button({ variant: 'ghost', size: 'lg' })}
               >
                 <Printer className="size-4" aria-hidden />
@@ -149,9 +161,14 @@ export default async function RecipePage({
           <dl className={cn(card, 'mt-8 overflow-hidden lg:mt-0 xl:flex')}>
             <Stat term="Prep">{formatMinutes(recipe.prepMinutes)}</Stat>
             <Stat term="Cook">{formatMinutes(recipe.cookMinutes)}</Stat>
-            <Stat term="Serves">{recipe.servings ?? '—'}</Stat>
+            <Stat term={recipe.servings === null ? 'Batches' : 'Serves'}>
+              <ServingsControl
+                scale={scale}
+                unit={recipe.servings === null ? 'batches' : 'servings'}
+              />
+            </Stat>
             {nutrition.totals.kcal !== null && (
-              <Stat term={nutrition.basis === 'serving' ? 'Calories' : 'Calories, whole recipe'}>
+              <Stat term={nutrition.basis === 'serving' ? 'Calories' : 'Calories, one batch'}>
                 ≈ {formatNutrientValue('kcal', nutrition.totals.kcal)}
                 <span className="ml-1 font-sans text-sm font-semibold text-(--color-ink-2)">kcal</span>
               </Stat>
@@ -204,6 +221,12 @@ export default async function RecipePage({
       <div className="mt-12 xl:mt-10 min-[100rem]:grid min-[100rem]:grid-cols-[minmax(0,50rem)_minmax(20rem,1fr)] min-[100rem]:items-start min-[100rem]:gap-14">
       <section>
         <h2 className="eyebrow">Instructions</h2>
+        {scaled && (
+          <p className="mt-3 text-sm text-(--color-ink-2)">
+            Amounts and times in the steps are as written, for {scale.base}{' '}
+            {recipe.servings === null ? 'batch' : scale.base === 1 ? 'serving' : 'servings'}.
+          </p>
+        )}
         {/* Numbered because the steps genuinely are a sequence -- and a
             cook glancing back mid-recipe needs to find their place again. */}
         <ol className="mt-5 max-w-[46rem] space-y-7">

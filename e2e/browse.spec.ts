@@ -57,7 +57,22 @@ test('ingredients-on-hand search shows coverage and misses', async ({ page, requ
   await seed(request, id)
   await page.goto('/pantry')
   await page.getByLabel('Ingredients on hand').fill('eggs, spaghetti')
-  await page.getByRole('button', { name: 'What can I make?' }).click()
+  await page.getByRole('button', { name: 'Find recipes' }).click()
   await expect(page.getByRole('heading', { name: `Carbonara ${id}` })).toBeVisible()
   await expect(page.getByText(/Missing: pecorino/).first()).toBeVisible()
+})
+
+test('a favorite can be marked on its card and filtered to', async ({ page, request }) => {
+  const id = `fav-${Date.now()}`
+  await seed(request, id)
+  await page.goto(`/?tag=${id}`)
+  const heart = page.getByRole('button', { name: `Favorite Carbonara ${id}` })
+  const saved = page.waitForResponse((response) => response.url().endsWith('/favorite'))
+  await heart.click()
+  expect((await saved).ok()).toBe(true)
+  await expect(heart).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByRole('button', { name: 'Favorites', exact: true }).click()
+  await expect(page.getByRole('heading', { name: `Beef Bourguignon ${id}` })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: `Carbonara ${id}` })).toBeVisible()
 })

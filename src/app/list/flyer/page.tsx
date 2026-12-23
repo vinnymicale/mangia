@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import { ListTabs } from '@/components/ListTabs'
+import { PageTabs } from '@/components/PageTabs'
 import { PageTitle, button } from '@/components/ui'
 import { flyerUrl } from '@/lib/config'
 import { getFlyerPage } from '@/lib/db/flyerPage'
@@ -23,7 +23,7 @@ export default async function FlyerPage({
 
   return (
     <div>
-      <ListTabs current="flyer" />
+      <PageTabs group="Shopping" current="/list/flyer" />
       <PageTitle
         lede={
           flyer

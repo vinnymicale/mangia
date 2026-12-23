@@ -1,6 +1,7 @@
 import { aisleOf, getShoppingList, listCurrentSales, listPlacements } from '@/lib/db/shoppingList'
 import { normalizeIngredientName } from '@/lib/db/ingredients'
 import { formatSale } from '@/lib/flyer/flyer-shared'
+import { formatTimes } from '@/lib/scale'
 import type { ShoppingItemView } from '@/components/ShoppingListView'
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -26,7 +27,7 @@ export async function getListLines() {
       category: aisleOf(item, placed),
       aisleOrder: item.aisleOrder,
       sourceTitles: item.sources.map(({ recipe, times }) =>
-        times > 1 ? `${recipe.title} ×${times}` : recipe.title,
+        times === 1 ? recipe.title : `${recipe.title} ×${formatTimes(times)}`,
       ),
       sale: product && current
         ? {

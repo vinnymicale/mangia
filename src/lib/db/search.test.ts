@@ -131,6 +131,25 @@ describe('matchByIngredients', () => {
     expect(results[0].coverage).toBe(1)
   })
 
+  it('never counts a staple as missing, or toward the match', async () => {
+    const { matchByIngredients } = await import('./search')
+    const { addStaple, removeStaple } = await import('./staples')
+    const staples = [await addStaple('garlic'), await addStaple('basil')]
+    const [pasta] = await matchByIngredients(['pasta'], { minCoverage: 0.5 })
+    expect(pasta).toMatchObject({ title: 'Tomato Basil Pasta', haveCount: 1, totalCount: 2, missing: ['tomato'] })
+    // Typed, it is the thing being asked about.
+    const typed = await matchByIngredients(['garlic'])
+    expect(typed.map((r) => r.title)).toContain('Garlic Bread')
+    for (const { id } of staples) await removeStaple(id)
+  })
+
+  it('understands the other names of an ingredient', async () => {
+    const { matchByIngredients } = await import('./search')
+    const { linkAlias } = await import('./ingredients')
+    await linkAlias('spud', 'potato')
+    expect((await matchByIngredients(['Spud']))[0]).toMatchObject({ title: 'Roast Potatoes', coverage: 1 })
+  })
+
   it('returns an empty array when given no ingredients', async () => {
     const { matchByIngredients } = await import('./search')
     expect(await matchByIngredients([])).toEqual([])

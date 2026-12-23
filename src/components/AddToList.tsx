@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Check, ListPlus, Minus, Plus } from 'lucide-react'
 import { button } from '@/components/ui'
-import { MAX_TIMES } from '@/lib/list-shared'
+import { MAX_TIMES, formatTimes } from '@/lib/scale'
 import { cn } from '@/lib/utils'
 
 /**
@@ -17,11 +17,14 @@ import { cn } from '@/lib/utils'
 export function AddToList({
   recipe,
   onList: listed,
+  want,
   compact = false,
 }: {
   recipe: { id: string; title: string }
   /** How many times over it is on the list; 0 when it is not. */
   onList: number
+  /** How many times over the page shows it, when that is not as written. */
+  want?: number
   /** The small version, for a recipe card or a row. */
   compact?: boolean
 }) {
@@ -50,7 +53,7 @@ export function AddToList({
       const response = await fetch('/api/list/recipes', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ recipeId: recipe.id }),
+        body: JSON.stringify({ recipeId: recipe.id, times: want ?? 1 }),
       })
       if (!response.ok) throw new Error()
       const { result } = (await response.json()) as { result: 'added' | 'already' | 'nothing' }
@@ -58,7 +61,7 @@ export function AddToList({
         setProblem('All staples')
         return
       }
-      setTimes(1)
+      setTimes(result === 'added' ? (want ?? 1) : 1)
       startTransition(() => router.refresh())
     } catch {
       setProblem('Try again')
@@ -109,7 +112,7 @@ export function AddToList({
       compact ? 'size-7' : 'size-9',
     )
     return (
-      <span className={cn('inline-flex items-center', compact ? 'gap-0.5' : 'gap-1.5')}>
+      <span className={cn('inline-flex flex-wrap items-center', compact ? 'gap-0.5' : 'gap-1.5')}>
         <Link
           href="/list"
           aria-label={compact ? `${recipe.title} is on the shopping list` : undefined}
@@ -128,7 +131,7 @@ export function AddToList({
             type="button"
             aria-label={`Make ${recipe.title} one time fewer`}
             disabled={times <= 1}
-            onClick={() => void change(times - 1)}
+            onClick={() => void change(Math.ceil(times) - 1)}
             className={step}
           >
             <Minus className="size-3.5" aria-hidden />
@@ -140,18 +143,27 @@ export function AddToList({
               compact ? 'text-xs' : 'text-sm',
             )}
           >
-            {times}×
+            {formatTimes(times)}×
           </span>
           <button
             type="button"
             aria-label={`Make ${recipe.title} one more time`}
             disabled={times >= MAX_TIMES}
-            onClick={() => void change(times + 1)}
+            onClick={() => void change(Math.min(MAX_TIMES, Math.floor(times) + 1))}
             className={step}
           >
             <Plus className="size-3.5" aria-hidden />
           </button>
         </span>
+        {want !== undefined && formatTimes(want) !== formatTimes(times) && (
+          <button
+            type="button"
+            onClick={() => void change(want)}
+            className="cursor-pointer text-sm font-medium text-(--color-accent) underline underline-offset-2"
+          >
+            Change to {formatTimes(want)}×
+          </button>
+        )}
       </span>
     )
   }

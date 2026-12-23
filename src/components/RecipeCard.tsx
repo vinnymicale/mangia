@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Clock, Users } from 'lucide-react'
 import { AddToList } from '@/components/AddToList'
+import { FavoriteButton } from '@/components/FavoriteButton'
 import { cn, formatMinutes } from '@/lib/utils'
 
 export interface RecipeCardProps {
@@ -30,6 +31,8 @@ export interface RecipeCardProps {
    * all, the card gets a button for it.
    */
   onList?: number
+  /** Given at all, the card gets a heart to change it. */
+  favorite?: boolean
 }
 
 export function RecipeCard({
@@ -44,6 +47,7 @@ export function RecipeCard({
   subtitle,
   coverage,
   onList,
+  favorite,
 }: RecipeCardProps) {
   const total = (prepMinutes ?? 0) + (cookMinutes ?? 0)
   const hasTime = subtitle === undefined && total > 0
@@ -59,7 +63,7 @@ export function RecipeCard({
         {/* Tags lead the card: they orient a scan of the grid before the
             title is read, and keep every title on the same baseline. */}
         {shown.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5">
+          <ul className={cn('flex flex-wrap gap-1.5', favorite !== undefined && 'pr-7')}>
             {shown.map((link) => (
               <li
                 key={link.tag.id}
@@ -71,7 +75,13 @@ export function RecipeCard({
           </ul>
         )}
 
-        <h2 className="flex-1 font-serif text-[18.5px] leading-[1.2] font-bold tracking-[-0.01em] text-balance italic">
+        <h2
+          className={cn(
+            'flex-1 font-serif text-[18.5px] leading-[1.2] font-bold tracking-[-0.01em] text-balance italic',
+            // Clear of the heart, which is level with whichever comes first.
+            favorite !== undefined && shown.length === 0 && 'pr-7',
+          )}
+        >
           {title}
         </h2>
 
@@ -122,6 +132,11 @@ export function RecipeCard({
           <p className="text-xs text-(--color-ink-2)">{footnote}</p>
         )}
       </Link>
+      {favorite !== undefined && (
+        <div className="absolute top-2.5 right-2.5">
+          <FavoriteButton recipe={{ id, title }} favorite={favorite} compact />
+        </div>
+      )}
       {/* Beside the link rather than in it: a button inside an anchor is invalid
           markup, and pressing it would open the recipe as well. */}
       {onList !== undefined && (

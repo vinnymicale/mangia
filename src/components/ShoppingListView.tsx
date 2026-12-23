@@ -9,6 +9,7 @@ import type { SelectOption } from '@/components/Select'
 import { SendToPlan, type ListRecipe } from '@/components/SendToPlan'
 import { useRowDrag } from '@/components/useRowDrag'
 import { UNPLACED, groupByAisle, inAisleOrder, moveLine, type ListView } from '@/lib/list-shared'
+import { formatTimes } from '@/lib/scale'
 import { cn, formatQuantity } from '@/lib/utils'
 
 export interface ShoppingItemView {
@@ -424,7 +425,7 @@ export function ShoppingListView({
                 >
                   <Link href={`/recipes/${recipe.id}`} className="py-1 font-serif text-xs font-medium italic">
                     {recipe.title}
-                    {recipe.times > 1 && ` ×${recipe.times}`}
+                    {recipe.times !== 1 && ` ×${formatTimes(recipe.times)}`}
                   </Link>
                   <button
                     type="button"

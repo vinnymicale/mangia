@@ -6,13 +6,14 @@ import { HouseholdSettingsPanel } from '@/components/settings/HouseholdSettingsP
 import { DietSettingsPanel } from '@/components/settings/DietSettingsPanel'
 import { BackupSettingsPanel } from '@/components/settings/BackupSettingsPanel'
 import { NutritionSettingsPanel } from '@/components/settings/NutritionSettingsPanel'
+import { PageTabs } from '@/components/PageTabs'
 import { PageTitle } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Application configuration only. Anything about food -- staples, tags -- lives
- * at /staples; the two used to share this route, and the split is by subject.
+ * Application configuration only. Anything about food -- staples, tags,
+ * ingredient nutrition -- is on the tabs beside this one.
  *
  * Every value here takes effect without a restart. Configuration is read fresh
  * on each use rather than cached at startup, and saving anything about backups
@@ -23,6 +24,7 @@ export default async function SettingsPage() {
 
   return (
     <>
+      <PageTabs group="Settings" current="/settings" />
       <PageTitle lede="How Mangia is wired up. Values saved here take effect immediately.">
         Settings
       </PageTitle>

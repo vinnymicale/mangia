@@ -19,15 +19,19 @@ test('staples holds the food curation and no configuration', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Backups' })).toHaveCount(0)
 })
 
-test('both pages are reachable from the nav', async ({ page }) => {
+test('staples and ingredients are tabs under settings', async ({ page }) => {
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Main' })
-
-  await nav.getByRole('link', { name: 'Staples' }).click()
-  await expect(page).toHaveURL(/\/staples$/)
-
-  await nav.getByRole('link', { name: 'Settings' }).click()
+  const settings = nav.getByRole('link', { name: 'Settings' })
+  await settings.click()
   await expect(page).toHaveURL(/\/settings$/)
+
+  const tabs = page.getByRole('navigation', { name: 'Settings' })
+  await tabs.getByRole('link', { name: 'Staples & tags' }).click()
+  await expect(page).toHaveURL(/\/staples$/)
+  await expect(settings).toHaveAttribute('aria-current', 'page')
+  await tabs.getByRole('link', { name: 'Ingredients' }).click()
+  await expect(page).toHaveURL(/\/ingredients$/)
 })
 
 // The guarantee the whole feature rests on: a saved value is in effect for the

@@ -15,11 +15,10 @@ test.setTimeout(180_000)
 // would put a different draft in the form on every run.
 test('reads a recipe card with OCR and saves what the cook corrects', async ({ page }) => {
   await page.goto('/recipes/new')
-  await page.getByRole('tab', { name: 'From a photo' }).click()
   await page.getByLabel('Recipe photo').setInputFiles(FIXTURE)
   await page.getByRole('button', { name: 'Read photo' }).click()
 
-  // The form replaces the tabs once the read lands.
+  // The form replaces the page once the read lands.
   await expect(page.getByLabel('Title')).toHaveValue(/Lemon Butter Beans/i, {
     timeout: 150_000,
   })
@@ -51,7 +50,6 @@ test('reads a recipe card with OCR and saves what the cook corrects', async ({ p
 
 test('keeps the card with the recipe when the cook asks it to', async ({ page }) => {
   await page.goto('/recipes/new')
-  await page.getByRole('tab', { name: 'From a photo' }).click()
   await page.getByLabel('Recipe photo').setInputFiles(FIXTURE)
   await page.getByLabel(/keep the original photo/i).check()
   await page.getByRole('button', { name: 'Read photo' }).click()

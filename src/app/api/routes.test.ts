@@ -17,7 +17,7 @@ import { getProvider } from '@/lib/llm'
 import type { RecipeDraft } from '@/lib/llm/types'
 import { importFromUrl } from '@/lib/import/webImporter'
 import { importFromVideo } from '@/lib/import/videoImporter'
-import { POST as parseRoute } from './parse-ingredients/route'
+import { POST as parseRoute } from './parse-recipe/route'
 import { POST as cleanRoute } from './clean-ingredients/route'
 import { POST as importRoute } from './import/route'
 
@@ -54,20 +54,20 @@ beforeAll(() => {
 afterAll(() => cleanup())
 
 
-describe('POST /api/parse-ingredients', () => {
+describe('POST /api/parse-recipe', () => {
   it('parses a blob without calling the LLM', async () => {
     const response = await parseRoute(
-      post('http://x/api/parse-ingredients', { text: '2 cups flour\n1 tsp salt' }),
+      post('http://x/api/parse-recipe', { text: '2 cups flour\n1 tsp salt' }),
     )
     expect(response.status).toBe(200)
     const body = await response.json()
-    expect(body.ingredients).toHaveLength(2)
-    expect(body.ingredients[0].ingredient).toBe('flour')
+    expect(body.draft.ingredients).toHaveLength(2)
+    expect(body.draft.ingredients[0].ingredient).toBe('flour')
     expect(getProvider).not.toHaveBeenCalled()
   })
 
   it('rejects a missing text field', async () => {
-    const response = await parseRoute(post('http://x/api/parse-ingredients', {}))
+    const response = await parseRoute(post('http://x/api/parse-recipe', {}))
     expect(response.status).toBe(400)
   })
 })

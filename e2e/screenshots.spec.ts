@@ -183,10 +183,10 @@ test('captures the README screenshots', async ({ page, request }) => {
 
   // The paste-a-blob entry path, mid-review, with the parsed rows showing.
   await page.goto('/recipes/new')
-  await page.getByLabel('Ingredient list').fill(
+  await page.getByLabel('Link or recipe').fill(
     '2 cups all-purpose flour\n1 1/2 lb chicken thighs\n3 tbsp soy sauce\n4 cloves garlic, minced\na generous glug of olive oil\nsalt to taste',
   )
-  await page.getByRole('button', { name: 'Parse ingredients' }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByLabel('Ingredient for line 1')).toHaveValue('all-purpose flour')
   await page.screenshot({ path: `${OUT}/entry.png`, caret: 'initial' })
 
@@ -195,7 +195,7 @@ test('captures the README screenshots', async ({ page, request }) => {
   await page.getByLabel('Ingredients on hand').fill(
     'chicken thighs, garlic, soy sauce, broccoli florets, carrot',
   )
-  await page.getByRole('button', { name: 'What can I make?' }).click()
+  await page.getByRole('button', { name: 'Find recipes' }).click()
   await expect(page.getByRole('heading', { name: 'Garlic Ginger Chicken Stir Fry' })).toBeVisible()
   await page.screenshot({ path: `${OUT}/search.png`, caret: 'initial' })
 

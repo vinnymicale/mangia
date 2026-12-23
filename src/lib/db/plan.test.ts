@@ -725,3 +725,43 @@ describe('one week’s shop', () => {
     expect(await getWeekTarget(W2)).toBeNull()
   })
 })
+
+describe('the way from the plan to a recipe', () => {
+  const NOW = new Date(2026, 10, 24, 19)
+
+  it('opens a recipe for the servings planned, and finds a typed one by title', async () => {
+    const recipe = await db.recipe.create({ data: { title: 'Bean Stew', servings: 4 } })
+    const linked = await createPlanItem({
+      weekStart: W1, name: 'Bean Stew', kind: 'recipe', source: 'mangia', recipeId: recipe.id, servings: 6,
+    })
+    await createPlanItem({ weekStart: W1, name: 'bean  stew', kind: 'manual', source: 'manual', servings: 2 })
+    await createPlanItem({ weekStart: W1, name: 'Takeout', kind: 'manual', source: 'manual' })
+    await assignSlot({ itemId: linked.id, date: TUE, meal: 'dinner' })
+    const [week] = await listPlanWeeks(W1, 1)
+    expect(Object.fromEntries(week.pool.map((item) => [item.name, item.recipeHref]))).toEqual({
+      'Bean Stew': `/recipes/${recipe.id}?servings=6`,
+      'bean  stew': `/recipes/${recipe.id}`,
+      Takeout: null,
+    })
+    expect(week.slots[slotKey(TUE, 'dinner')][0].recipeHref).toBe(`/recipes/${recipe.id}?servings=6`)
+    await db.recipe.delete({ where: { id: recipe.id } })
+  })
+
+  it('says what is for dinner today, and for whom when not everybody', async () => {
+    const { plannedTonight } = await import('./plan')
+    const [ann, bo] = await Promise.all(
+      ['Ann', 'Bo'].map((name, sortOrder) => db.householdMember.create({ data: { name, sortOrder } })),
+    )
+    const shared = await createPlanItem({ weekStart: W1, name: 'Soup', kind: 'manual', source: 'manual' })
+    const own = await createPlanItem({ weekStart: W1, name: 'Fish', kind: 'manual', source: 'manual' })
+    await fillMeal({ itemId: shared.id, date: TUE, meal: 'dinner' })
+    await assignSlot({ itemId: own.id, date: TUE, meal: 'dinner', memberId: bo.id })
+    await assignSlot({ itemId: own.id, date: TUE, meal: 'lunch', memberId: ann.id })
+    await assignSlot({ itemId: own.id, date: MON, meal: 'dinner', memberId: ann.id })
+    expect(await plannedTonight(NOW)).toEqual([
+      { name: 'Soup', recipeHref: null, members: [] },
+      { name: 'Fish', recipeHref: null, members: ['Bo'] },
+    ])
+    await db.householdMember.deleteMany()
+  })
+})

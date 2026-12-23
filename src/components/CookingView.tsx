@@ -16,6 +16,8 @@ export interface CookingIngredient {
 export interface CookingViewProps {
   recipeId: string
   title: string
+  /** Says so when the amounts are not the recipe's own. */
+  scaled?: string | null
   ingredients: CookingIngredient[]
   steps: string[]
   /** The cook's own notes, already split into paragraphs. Empty when none. */
@@ -106,6 +108,7 @@ function formatCookedOn(iso: string): string {
 export function CookingView({
   recipeId,
   title,
+  scaled = null,
   ingredients,
   steps,
   notes,
@@ -149,6 +152,7 @@ export function CookingView({
   return (
     <div className="cooking-view space-y-12">
       <h1 className="text-4xl leading-tight font-semibold text-balance">{title}</h1>
+      {scaled !== null && <p className="-mt-8 text-(--color-ink-2)">{scaled}</p>}
 
       {/* Notes sit above the method because they change how the method is
           run -- "halved the salt" is only useful before the salt goes in.
