@@ -187,3 +187,39 @@ test('adds to a half-shopped list without touching what was bought', async ({ pa
   await page.goto(`/list/shop?week=${week}`)
   await expect(page.getByRole('link', { name: 'Open shopping list' }).last()).toBeVisible()
 })
+
+test('swaps a suggestion for another recipe using the same sale', async ({ page, request }) => {
+  const id = Date.now()
+  // More than fit on the page, since only what is not on it already is offered.
+  await Promise.all(Array.from({ length: 14 }, (_, n) => seed(request, `Swap ${n} ${id}`, ['pork tenderloin'])))
+  expect((await request.post('/api/flyers/refresh', { data: { payload: currentFlyer() } })).ok()).toBe(true)
+  await page.goto(`/list/shop?week=${monday(11)}`)
+
+  const suggested = page.getByRole('region', { name: 'Suggested' })
+  const cards = suggested.getByRole('listitem').filter({ has: page.getByRole('heading') })
+  const first = cards.filter({ hasText: 'Pork tenderloin $2.69/lb' }).first()
+  const old = (await first.getByRole('heading').innerText()).trim()
+  const before = await cards.getByRole('heading').allInnerTexts()
+
+  await first.getByRole('button', { name: `Swap ${old}` }).click()
+  const options = page.getByRole('dialog', { name: `Instead of ${old}` }).getByRole('region', { name: 'With pork tenderloin' })
+  await expect(options).toContainText('$2.69/lb, 18% off')
+  const pick = options.getByRole('button', { name: /^Swap in/ }).first()
+  const next = (await pick.getAttribute('aria-label'))!.replace('Swap in ', '')
+  await pick.click()
+
+  // In the same place, and still there after a look at the recipe.
+  const place = before.indexOf(old)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(cards.nth(place).getByRole('heading')).toHaveText(next)
+  await expect(suggested.getByRole('heading', { name: old, exact: true })).toHaveCount(0)
+  await cards.nth(place).getByRole('link', { name: next }).click()
+  await expect(page).toHaveURL(/\/recipes\//)
+  await page.goBack()
+  await expect(cards.nth(place).getByRole('heading')).toHaveText(next)
+
+  // Adding it does not bring the old one back.
+  await cards.nth(place).getByRole('button', { name: `Add ${next}` }).click()
+  await expect(page.getByRole('complementary', { name: 'Your week' }).getByRole('status')).toHaveText('1 of 8 picked')
+  await expect(suggested.getByRole('heading', { name: old, exact: true })).toHaveCount(0)
+})

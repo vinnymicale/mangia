@@ -9,7 +9,7 @@ function recipe(title: string, ingredients: string[], patch: Partial<SuggestReci
   return {
     id: title, title, tags: ['gluten-free', 'dairy-free'], nutrition: null, lastUsed: null,
     ingredients: ingredients.map((name) => ({
-      id: name, name, category: /chicken|salmon|steak|pork/.test(name) ? MEAT : null,
+      id: name, name, category: /chicken|salmon|steak|pork|beef/.test(name) ? MEAT : null,
     })),
     ...patch,
   }
@@ -20,7 +20,8 @@ function run(recipes: SuggestRecipe[], patch: Partial<SuggestInput> = {}) {
     diet: { required: [], avoid: [], prefer: [] }, on: ON, limit: 20, ...patch,
   })
 }
-const sale = (percentOff: number | null): Sale => ({ percentOff, text: '$1.00' })
+let products = 0
+const sale = (percentOff: number | null): Sale => ({ product: `p${products++}`, percentOff, text: '$1.00' })
 const titles = (result: ReturnType<typeof run>) => result.suggestions.map((s) => s.title)
 const scoreOf = (r: SuggestRecipe, patch: Partial<SuggestInput> = {}) => run([r], patch).suggestions[0].score
 
@@ -28,7 +29,7 @@ describe('sales', () => {
   it('puts recipes whose main protein is on sale first, and says why', () => {
     const result = run(
       [recipe('A salmon', ['salmon fillets']), recipe('Z chicken', ['chicken breast'])],
-      { sales: new Map([['chicken breast', { percentOff: 25, text: '$2.99/lb, 25% off' }]]) },
+      { sales: new Map([['chicken breast', { product: 'p', percentOff: 25, text: '$2.99/lb, 25% off' }]]) },
     )
     expect(titles(result)).toEqual(['Z chicken', 'A salmon'])
     expect(result.suggestions[0].reasons).toContain('Chicken breast $2.99/lb, 25% off')
@@ -122,5 +123,59 @@ describe('history and spread', () => {
     ]
     expect(titles(run(recipes))).toEqual(['a', 'b', 'used'])
     expect(titles(run(recipes, { limit: 1 }))).toEqual(['a'])
+  })
+})
+
+describe('swaps', () => {
+  const beef = { ...sale(13), product: 'beef' }
+  const sales = new Map([['ground beef', beef], ['lean ground beef', beef]])
+  const recipes = [
+    recipe('beef tacos', ['ground beef']),
+    recipe('chili', ['ground beef']),
+    recipe('meatloaf', ['lean ground beef']),
+    recipe('salad', ['kale']),
+  ]
+  const swapped = (pairs: [string, string][], patch: Partial<SuggestInput> = {}) =>
+    run(recipes, { sales, limit: 2, swaps: pairs.map(([from, to]) => ({ from, to })), ...patch })
+  const offered = (result: ReturnType<typeof run>, index = 0) =>
+    result.suggestions[index].alternatives.map((item) => item.recipeIds)
+
+  it('offers what else uses the same product, leaving out what is on the page', () => {
+    const [first] = swapped([]).suggestions
+    expect(first.title).toBe('beef tacos')
+    expect(first.alternatives).toEqual([
+      { product: 'beef', ingredient: 'ground beef', sale: '$1.00', recipeIds: ['chili', 'meatloaf'] },
+    ])
+  })
+
+  it('offers nothing for a recipe with nothing on sale', () => {
+    expect(run([recipe('a', ['kale']), recipe('b', ['kale'])], { limit: 1 }).suggestions[0].alternatives).toEqual([])
+  })
+
+  it('does not offer a recipe that is picked or ruled out', () => {
+    const diet = { required: [], avoid: ['lean'], prefer: [] }
+    expect(swapped([], { diet, pickedIds: new Set(['chili']), limit: 1 }).suggestions[0].alternatives).toEqual([])
+  })
+
+  it('puts the new recipe in the place of the old one, which can be swapped back', () => {
+    const result = swapped([['beef tacos', 'meatloaf']])
+    expect(titles(result)).toEqual(['meatloaf', 'salad'])
+    expect(result.suggestions[0].slot).toBe('beef tacos')
+    expect(offered(result)).toEqual([['beef tacos', 'chili']])
+    expect(titles(swapped([['beef tacos', 'meatloaf'], ['meatloaf', 'beef tacos']]))).toEqual(['beef tacos', 'salad'])
+  })
+
+  it('keeps everything turned down off the page through a second swap', () => {
+    const result = swapped([['beef tacos', 'meatloaf'], ['meatloaf', 'chili']], { limit: 4 })
+    expect(titles(result)).toEqual(['chili', 'salad'])
+  })
+
+  it('does not bring the old one back once the new one is picked', () => {
+    const result = swapped([['beef tacos', 'meatloaf']], { pickedIds: new Set(['meatloaf']), limit: 4 })
+    expect(titles(result).sort()).toEqual(['chili', 'salad'])
+  })
+
+  it('ignores a swap for a recipe that does not exist', () => {
+    expect(titles(swapped([['gone', 'also gone']]))).toEqual(['beef tacos', 'salad'])
   })
 })

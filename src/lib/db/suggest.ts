@@ -9,7 +9,7 @@ import type { FlyerStatus } from '@/lib/flyer/pick'
 import { computeRecipeNutrition } from '@/lib/nutrition/compute'
 import { pickNutrients } from '@/lib/nutrition/types'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
-import { suggestRecipes, type HiddenRecipe, type SuggestRecipe } from '@/lib/plan/suggest'
+import { suggestRecipes, type HiddenRecipe, type SuggestRecipe, type Swap } from '@/lib/plan/suggest'
 
 /** More than anyone reads, and enough to survive skipping a few. */
 const LIMIT = 12
@@ -31,7 +31,12 @@ export interface ShopSuggestions {
   flyer: { title: string; startsOn: Date; endsOn: Date; status: FlyerStatus } | null
   /** Flyer matches waiting on an answer. */
   openQuestions: number
-  suggestions: (ShopRecipe & { reasons: string[] })[]
+  suggestions: (ShopRecipe & {
+    reasons: string[]
+    /** Stays the same when the recipe in this place is swapped. */
+    slot: string
+    alternatives: { product: string; ingredient: string; sale: string; recipes: ShopRecipe[] }[]
+  })[]
   hidden: HiddenRecipe[]
   library: ShopRecipe[]
 }
@@ -43,7 +48,11 @@ export interface ShopSuggestions {
  * typed on the Plan board carries no recipe id, and a history that ignored
  * those would keep suggesting last week's dinners.
  */
-export async function getShopSuggestions(week: Date, now: Date): Promise<ShopSuggestions> {
+export async function getShopSuggestions(
+  week: Date,
+  now: Date,
+  swaps: Swap[] = [],
+): Promise<ShopSuggestions> {
   const weekStart = startOfWeek(week)
   const today = calendarDay(now)
   const on = weekStart > today ? weekStart : today
@@ -147,13 +156,16 @@ export async function getShopSuggestions(week: Date, now: Date): Promise<ShopSug
   const { suggestions, hidden } = suggestRecipes({
     recipes: candidates,
     sales: new Map(
-      [...sales].map(([id, item]) => [id, { percentOff: item.percentOff, text: formatSale(item) }]),
+      [...sales].map(([id, item]) => [
+        id, { product: item.externalId, percentOff: item.percentOff, text: formatSale(item) },
+      ]),
     ),
     stapleIds: new Set(staples.map((staple) => staple.ingredientId)),
     pickedIds,
     diet: config.diet,
     on,
     limit: LIMIT,
+    swaps,
   })
 
   return {
@@ -161,7 +173,15 @@ export async function getShopSuggestions(week: Date, now: Date): Promise<ShopSug
       title: flyer.title, startsOn: flyer.startsOn, endsOn: flyer.endsOn, status: flyer.status,
     },
     openQuestions: open,
-    suggestions: suggestions.map(({ id, reasons }) => ({ ...library.get(id)!, reasons })),
+    suggestions: suggestions.map(({ id, slot, reasons, alternatives }) => ({
+      ...library.get(id)!,
+      slot,
+      reasons,
+      alternatives: alternatives.map(({ recipeIds, ...item }) => ({
+        ...item,
+        recipes: recipeIds.map((recipeId) => library.get(recipeId)!),
+      })),
+    })),
     hidden,
     library: [...library.values()],
   }

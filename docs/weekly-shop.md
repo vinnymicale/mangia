@@ -25,7 +25,10 @@ them on the shopping list with the sale prices marked.
    matched on its own; a product that only might be the ingredient is asked
    about once and remembered. With an LLM configured it answers what it can
    first. Only certain matches count as sales.
-4. Add recipes until the count is met. Each suggestion says why it is there.
+4. Add recipes until the count is met. Each suggestion says why it is there. If
+   you want what is on sale but not that dish, press **Swap** and pick another
+   recipe that uses it. A swap lasts while you plan that week; to undo it, swap
+   back.
    Anything not suggested can be found under **All recipes**.
 5. Press **Add to shopping list**.
 

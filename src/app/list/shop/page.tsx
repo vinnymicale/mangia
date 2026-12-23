@@ -9,8 +9,10 @@ import { isoDay, parseIsoDay, startOfWeek, weekLabel } from '@/lib/plan/dates'
 import { cn, formatMinutes } from '@/lib/utils'
 import AddRecipe from './AddRecipe'
 import RecipeBrowser from './RecipeBrowser'
+import SwapRecipe from './SwapRecipe'
 import TargetStepper from './TargetStepper'
 import YourWeek from './YourWeek'
+import { parseSwaps } from './swaps'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,11 +41,14 @@ function flyerWarning(flyer: NonNullable<ShopSuggestions['flyer']>): string | nu
 export default async function ShopPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string }>
+  searchParams: Promise<{ week?: string; swap?: string | string[] }>
 }) {
   const now = new Date()
+  const params = await searchParams
   // The week lives in the URL, so a typo falls back to this week.
-  const weekStart = startOfWeek(parseIsoDay((await searchParams).week ?? '') ?? now)
+  const weekStart = startOfWeek(parseIsoDay(params.week ?? '') ?? now)
+  // So do the swaps, to survive a look at a recipe and back.
+  const swaps = parseSwaps(params.swap)
   const week = isoDay(weekStart)
   const weekAway = (weeks: number) => isoDay(new Date(weekStart.getTime() + weeks * 7 * 86_400_000))
 
@@ -51,7 +56,7 @@ export default async function ShopPage({
     resolveConfig(),
     getWeekTarget(weekStart),
     listWeekRecipes(weekStart),
-    getShopSuggestions(weekStart, now),
+    getShopSuggestions(weekStart, now, swaps),
   ])
   const pickedIds = new Set(picks.map((pick) => pick.recipeId))
   const warning = shop.flyer && flyerWarning(shop.flyer)
@@ -129,7 +134,7 @@ export default async function ShopPage({
             ) : (
               <ul className="card-grid">
                 {shop.suggestions.map((recipe) => (
-                  <li key={recipe.id} className={cn(card, 'flex flex-col gap-2 p-5')}>
+                  <li key={recipe.slot} className={cn(card, 'flex flex-col gap-2 p-5')}>
                     <h3 className="font-serif text-[17px] leading-tight font-bold italic">
                       <Link className="hover:text-(--color-accent)" href={`/recipes/${recipe.id}`}>
                         {recipe.title}
@@ -141,7 +146,26 @@ export default async function ShopPage({
                         <li key={reason}>{reason}</li>
                       ))}
                     </ul>
-                    <AddRecipe week={week} recipe={recipe} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AddRecipe week={week} recipe={recipe} />
+                      {recipe.alternatives.length > 0 && (
+                        <SwapRecipe
+                          week={week}
+                          swaps={swaps}
+                          recipe={{ id: recipe.id, title: recipe.title }}
+                          alternatives={recipe.alternatives.map((item) => ({
+                            product: item.product,
+                            ingredient: item.ingredient,
+                            sale: item.sale,
+                            recipes: item.recipes.map((other) => ({
+                              id: other.id,
+                              title: other.title,
+                              facts: factsOf(other),
+                            })),
+                          }))}
+                        />
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>

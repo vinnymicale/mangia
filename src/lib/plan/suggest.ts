@@ -39,6 +39,8 @@ export interface SuggestRecipe {
 }
 
 export interface Sale {
+  /** The store's product. Two ingredients can be the same thing on the shelf. */
+  product: string
   percentOff: number | null
   /** "$8.99/lb, 25% off" */
   text: string
@@ -56,13 +58,35 @@ export interface SuggestInput {
   /** The day being planned for, which "14 days ago" counts back from. */
   on: Date
   limit: number
+  /** What the cook swapped, oldest first. */
+  swaps?: Swap[]
+}
+
+/** One suggestion turned down for another recipe. */
+export interface Swap {
+  from: string
+  to: string
+}
+
+/** Something on sale in a suggestion, and what else could be cooked with it. */
+export interface SaleAlternatives {
+  product: string
+  ingredient: string
+  /** "$6.99, 13% off" */
+  sale: string
+  /** Best first. None are on the page already, but one swapped away can be. */
+  recipeIds: string[]
 }
 
 export interface Suggestion {
   id: string
+  /** The recipe first suggested in this place. Its own id unless swapped. */
+  slot: string
   title: string
   score: number
   reasons: string[]
+  /** Only the sales that some other recipe could use. */
+  alternatives: SaleAlternatives[]
 }
 
 export interface HiddenRecipe {
@@ -148,17 +172,26 @@ interface Scored {
   protein: string | null
   score: number
   reasons: string[]
+  /** What it uses that is on sale, one entry per product. */
+  onSale: Omit<SaleAlternatives, 'recipeIds'>[]
 }
 
 function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
   const main = mainProtein(recipe)
   const reasons: string[] = []
+  const products = new Map<string, Scored['onSale'][number]>()
+  const addSale = (ingredient: string, sale: Sale) => {
+    reasons.push(`${capitalize(ingredient)} ${sale.text}`)
+    if (!products.has(sale.product)) {
+      products.set(sale.product, { product: sale.product, ingredient, sale: sale.text })
+    }
+  }
   let score = 0
 
   const mainSale = main ? input.sales.get(main.id) : undefined
   if (main && mainSale) {
     score += WEIGHTS.mainProtein * saleStrength(mainSale)
-    reasons.push(`${capitalize(main.name)} ${mainSale.text}`)
+    addSale(main.name, mainSale)
   }
 
   let others = 0
@@ -174,7 +207,7 @@ function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
   onSale.sort((a, b) => saleStrength(b.sale) - saleStrength(a.sale))
   for (const { ingredient, sale } of onSale) {
     others += WEIGHTS.otherIngredient * saleStrength(sale)
-    reasons.push(`${capitalize(ingredient.name)} ${sale.text}`)
+    addSale(ingredient.name, sale)
   }
   score += Math.min(WEIGHTS.otherIngredientsCap, others)
 
@@ -200,7 +233,9 @@ function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
   // True of most of a new library, so it is only worth saying when nothing else is.
   if (reasons.length === 0) reasons.push('Not cooked yet')
 
-  return { recipe, protein: main ? proteinFamily(main.name) : null, score, reasons }
+  return {
+    recipe, protein: main ? proteinFamily(main.name) : null, score, reasons, onSale: [...products.values()],
+  }
 }
 
 const lastUsedTime = (recipe: SuggestRecipe) => recipe.lastUsed?.on.getTime() ?? -Infinity
@@ -210,6 +245,22 @@ function compare(a: Scored, b: Scored): number {
   const [usedA, usedB] = [lastUsedTime(a.recipe), lastUsedTime(b.recipe)]
   if (usedA !== usedB) return usedA < usedB ? -1 : 1
   return a.recipe.title.localeCompare(b.recipe.title)
+}
+
+/**
+ * Where the swaps ended up. Swapping A for B and then B for C leaves C in A's
+ * place with both turned down; swapping back to A undoes it.
+ */
+function replaySwaps(swaps: Swap[]): { shownIn: Map<string, string>; turnedDown: Set<string> } {
+  const shownIn = new Map<string, string>()
+  const turnedDown = new Set<string>()
+  for (const { from, to } of swaps) {
+    const slot = [...shownIn].find(([, shown]) => shown === from)?.[0] ?? from
+    turnedDown.add(from)
+    turnedDown.delete(to)
+    shownIn.set(slot, to)
+  }
+  return { shownIn, turnedDown }
 }
 
 export function suggestRecipes(input: SuggestInput): {
@@ -235,10 +286,23 @@ export function suggestRecipes(input: SuggestInput): {
     else remaining.push(scored)
   }
 
-  const suggestions: Suggestion[] = []
-  while (suggestions.length < input.limit && remaining.length > 0) {
+  const { shownIn, turnedDown } = replaySwaps(input.swaps ?? [])
+  const eligible = new Map(remaining.map((scored) => [scored.recipe.id, scored]))
+  // A turned-down recipe stays in the ranking only to hold its place for the
+  // one shown instead, which then must not be suggested a second time.
+  const replacements = new Set<string>()
+  for (const [slot, shown] of shownIn) {
+    if (slot !== shown && eligible.has(slot) && eligible.has(shown)) replacements.add(shown)
+  }
+  const ranking = remaining.filter(({ recipe: { id } }) => {
+    if (replacements.has(id)) return false
+    return !turnedDown.has(id) || replacements.has(shownIn.get(id) ?? '')
+  })
+
+  const chosen: { slot: string; score: number; shown: Scored }[] = []
+  while (chosen.length < input.limit && ranking.length > 0) {
     // One at a time, because each pick changes what the rest are worth.
-    const ranked = remaining
+    const ranked = ranking
       .map((scored) => ({
         ...scored,
         score:
@@ -247,15 +311,32 @@ export function suggestRecipes(input: SuggestInput): {
       }))
       .sort(compare)
     const [best] = ranked
-    remaining.splice(remaining.findIndex((scored) => scored.recipe === best.recipe), 1)
-    take(best.protein)
-    suggestions.push({
-      id: best.recipe.id,
-      title: best.recipe.title,
-      score: Math.round(best.score * 10) / 10,
-      reasons: best.reasons,
-    })
+    ranking.splice(ranking.findIndex((scored) => scored.recipe === best.recipe), 1)
+    const slot = best.recipe.id
+    const replacement = shownIn.get(slot)
+    const shown =
+      replacement !== undefined && replacements.has(replacement) ? eligible.get(replacement)! : best
+    take(shown.protein)
+    chosen.push({ slot, score: shown.score, shown })
   }
+
+  const onPage = new Set(chosen.map(({ shown }) => shown.recipe.id))
+  const others = remaining.filter((scored) => !onPage.has(scored.recipe.id)).sort(compare)
+  const suggestions = chosen.map(({ slot, score, shown }): Suggestion => ({
+    id: shown.recipe.id,
+    slot,
+    title: shown.recipe.title,
+    score: Math.round(score * 10) / 10,
+    reasons: shown.reasons,
+    alternatives: shown.onSale
+      .map((item) => ({
+        ...item,
+        recipeIds: others
+          .filter((other) => other.onSale.some((sale) => sale.product === item.product))
+          .map((other) => other.recipe.id),
+      }))
+      .filter((item) => item.recipeIds.length > 0),
+  }))
 
   hidden.sort((a, b) => a.title.localeCompare(b.title))
   return { suggestions, hidden }
