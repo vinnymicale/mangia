@@ -37,6 +37,7 @@ function matches(options: PickerOption[], query: string): PickerOption[] {
  *
  * Adding is only offered when nothing listed is the same name spelled another
  * way: typing "gluten free" finds "gluten-free" and does not offer a second.
+ * With `canCreate` off it only chooses, as a filter does.
  */
 export function TokenPicker({
   label,
@@ -45,6 +46,7 @@ export function TokenPicker({
   onChange,
   placeholder,
   markNew = false,
+  canCreate = true,
 }: {
   /** Accessible name of the text box. */
   label: string
@@ -55,6 +57,8 @@ export function TokenPicker({
   placeholder?: string
   /** Label the chosen names that are not among the options. */
   markNew?: boolean
+  /** Offer to add a name that is not among the options. */
+  canCreate?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -71,10 +75,10 @@ export function TokenPicker({
   const known = options.some((option) =>
     [option.name, ...(option.aliases ?? [])].some((name) => looseKey(name) === looseKey(typed)),
   )
-  const canCreate = looseKey(typed) !== '' && !known && !chosen.has(looseKey(typed))
+  const offerNew = canCreate && looseKey(typed) !== '' && !known && !chosen.has(looseKey(typed))
   const choices = [
     ...found.map((option) => ({ ...option, isNew: false })),
-    ...(canCreate ? [{ name: typed, aliases: [], isNew: true }] : []),
+    ...(offerNew ? [{ name: typed, aliases: [], isNew: true }] : []),
   ]
   const current = Math.min(active, choices.length - 1)
 
@@ -152,7 +156,11 @@ export function TokenPicker({
           }}
           onClick={() => setOpen(true)}
           onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
+          onBlur={() => {
+            setOpen(false)
+            // Half a word left in a filter would look like it was filtering.
+            if (!canCreate) setQuery('')
+          }}
           onKeyDown={onKeyDown}
         />
       </div>
@@ -169,7 +177,11 @@ export function TokenPicker({
         >
           {choices.length === 0 && (
             <li className="px-3 py-1.5 text-sm text-(--color-ink-2)">
-              {typed === '' ? 'Type to add one.' : 'Already added.'}
+              {!canCreate && !known && typed !== ''
+                ? 'No match.'
+                : typed === '' && canCreate
+                  ? 'Type to add one.'
+                  : 'Already added.'}
             </li>
           )}
           {choices.map((choice, index) => (
@@ -205,7 +217,7 @@ export function TokenPicker({
           ))}
         </ul>
       )}
-      {!open && typed !== '' && (
+      {canCreate && !open && typed !== '' && (
         <p className="mt-1 text-xs text-(--color-alert)">
           “{query.trim()}” isn’t added yet. Choose it from the list.
         </p>

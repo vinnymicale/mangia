@@ -14,7 +14,7 @@ handed to the LLM.
 
 ![Pasting an ingredient blob and reviewing the parsed rows](docs/screenshots/entry.png)
 
-**Browsing** — sort by recency or total time, filter by tag or by how long you
+**Browsing** — sort by recency or total time, filter by tags or by how long you
 have.
 
 ![The recipe library](docs/screenshots/browse.png)
@@ -239,7 +239,7 @@ lifts the limit.
 
 ## Around the app
 
-- **Recipes** — the library: sort by recency or total time, filter by tag, by
+- **Recipes** — the library: sort by recency or total time, filter by tags, by
   how many minutes you have, or to your favorites, marked with the heart. What
   the plan has for dinner today is at the top, with a button to cook it. **Search** covers titles, descriptions,
   ingredients, method and notes.

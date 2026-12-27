@@ -6,6 +6,7 @@ import { Heart } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { button, field } from '@/components/ui'
 import { Select } from '@/components/Select'
+import { TokenPicker } from '@/components/TokenPicker'
 
 const SORTS = [
   { value: 'recent', label: 'Recently added' },
@@ -29,7 +30,7 @@ export function BrowseControls({ tags }: { tags: string[] }) {
   const router = useRouter()
   const params = useSearchParams()
 
-  // Shown at once rather than when the page comes back, so a second tag tapped
+  // Shown at once rather than when the page comes back, so a second tag picked
   // straight after the first adds to it instead of replacing it.
   const [value, setValue] = useOptimistic<RecipeFilterValue>({
     tags: params.getAll('tag'),
@@ -55,7 +56,7 @@ export function BrowseControls({ tags }: { tags: string[] }) {
       tags={tags}
       value={value}
       onChange={change}
-      className="mb-7 xl:flex xl:items-start xl:justify-between xl:gap-8 xl:space-y-0"
+      className="mb-7 lg:flex lg:items-start lg:justify-between lg:gap-8 lg:space-y-0"
     />
   )
 }
@@ -71,40 +72,38 @@ export function RecipeFilters({
   tags: string[]
   value: RecipeFilterValue
   onChange: (patch: Partial<RecipeFilterValue>) => void
-  /** Tags in a dropdown, where a wall of chips would push the results away. */
+  /** One tag from a plain dropdown, in line with the rest. */
   compact?: boolean
   className?: string
 }) {
   return (
     <div className={cn('space-y-3', className)}>
-      {/* Tags are the filter people reach for most, so they get the whole row
-          as one-tap chips rather than being buried in a dropdown. Choosing
-          several narrows to the recipes that have them all. */}
+      {/* Choosing several narrows to the recipes that have them all. */}
       {!compact && (
-        <div className="flex flex-wrap gap-[7px]">
-          <TagChip on={active.length === 0} onClick={() => onChange({ tags: [] })}>
-            All
-          </TagChip>
-          {tags.map((tag) => {
-            const on = active.includes(tag)
-            return (
-              <TagChip
-                key={tag}
-                on={on}
-                onClick={() =>
-                  onChange({ tags: on ? active.filter((name) => name !== tag) : [...active, tag] })
-                }
-              >
-                {tag}
-              </TagChip>
-            )
-          })}
+        <div className="flex max-w-xl flex-1 items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <TokenPicker
+              label="Filter by tags"
+              placeholder="Filter by tags"
+              options={tags.map((name) => ({ name }))}
+              value={active}
+              onChange={(next) => onChange({ tags: next })}
+              canCreate={false}
+            />
+          </div>
+          {active.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onChange({ tags: [] })}
+              className={button({ variant: 'ghost', size: 'sm' })}
+            >
+              Clear tags
+            </button>
+          )}
         </div>
       )}
 
-      {/* Sort and time cap have no chip equivalent -- they are ranges and
-          orderings, not membership -- so they stay as a quieter second row,
-          or at the far end of the first where there is room. */}
+      {/* A second row, or the far end of the first where there is room. */}
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
         <button
           type="button"
@@ -148,27 +147,5 @@ export function RecipeFilters({
         </label>
       </div>
     </div>
-  )
-}
-
-function TagChip({ on, onClick, children }: {
-  on: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn(
-        'rounded-full border px-3.5 py-[5px] text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors',
-        on
-          ? 'border-(--color-accent) bg-(--color-accent) text-(--color-accent-ink)'
-          : 'border-(--color-border) text-(--color-ink-2) hover:border-(--color-accent) hover:text-(--color-accent)',
-      )}
-    >
-      {children}
-    </button>
   )
 }
