@@ -119,3 +119,28 @@ describe('GeminiProvider nutrition methods', () => {
     expect(generateContent).not.toHaveBeenCalled()
   })
 })
+
+describe('GeminiProvider backup model', () => {
+  const busy = () => Object.assign(new Error('high demand'), { status: 503 })
+
+  it('asks the backup when the chosen model is out of service', async () => {
+    const provider = new GeminiProvider('key', 'gemini-test')
+    const generateContent = stubClient(provider, DRAFT_JSON).mockRejectedValueOnce(busy())
+    expect((await provider.extractRecipe('pasta')).title).toBe('Nonna Pasta')
+    expect(generateContent.mock.calls.map(([call]) => call.model)).toEqual(['gemini-test', 'gemini-3.5-flash-lite'])
+  })
+
+  it('reports the chosen model’s failure when both fail', async () => {
+    const provider = new GeminiProvider('key', 'gemini-test')
+    stubClient(provider, '').mockRejectedValueOnce(busy()).mockRejectedValueOnce(new Error('other'))
+    await expect(provider.extractRecipe('pasta')).rejects.toThrow('high demand')
+  })
+
+  it('does not try another model with a key that was refused', async () => {
+    const provider = new GeminiProvider('key', 'gemini-test')
+    const refused = Object.assign(new Error('API key not valid.'), { status: 400 })
+    const generateContent = stubClient(provider, '').mockRejectedValue(refused)
+    await expect(provider.extractRecipe('pasta')).rejects.toThrow('API key')
+    expect(generateContent).toHaveBeenCalledOnce()
+  })
+})

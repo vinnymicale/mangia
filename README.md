@@ -92,7 +92,7 @@ restart.
 | --- | --- | --- | --- |
 | `LLM_PROVIDER` | no | `gemini` | `gemini` or `openai-compatible` (Ollama, LM Studio, vLLM…). Only needed for URL and video import, the AI clean-up button, higher-quality photo reading, and help matching foods for nutrition. Video import needs `gemini`. |
 | `LLM_API_KEY` | no | — | API key for the chosen provider. Leave blank for an `openai-compatible` endpoint that doesn't require one. |
-| `LLM_MODEL` | no | `gemini-4-hydrogen` | Defaults to `gemini-4-hydrogen` for gemini, `gpt-4o-mini` for openai-compatible. |
+| `LLM_MODEL` | no | `gemini-4-hydrogen` | Defaults to `gemini-4-hydrogen` for gemini, `gpt-4o-mini` for openai-compatible. When a Gemini model is out of quota or overloaded, `gemini-3.5-flash-lite` is asked instead. |
 | `LLM_BASE_URL` | no | — | Only for `openai-compatible`, e.g. `http://192.168.1.10:11434/v1` for Ollama. |
 | `GOOGLE_DRIVE_CREDENTIALS` | no | — | Service account key JSON, or a path to it, for Google Drive backups. Easier to set from **/settings**, which lets you pick the file instead of pasting JSON. |
 | `GOOGLE_DRIVE_FOLDER_ID` | no | — | The Drive folder to upload backups into. Share it with the service account's address. |

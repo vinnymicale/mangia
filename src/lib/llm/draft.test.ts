@@ -52,6 +52,7 @@ describe('explainModelError', () => {
     [api(503), /overloaded/],
     [api(429, 'Quota exceeded'), /usage limit/],
     [api(429, 'Quota exceeded, limit: 0, model: x'), /plan doesn’t include/],
+    [api(429, 'Generate content requests per day limit exceeded, limit: 20'), /today’s free requests/],
     [api(404), /isn’t available/],
     [api(400, 'API key not valid. Please pass a valid API key.'), /API key/],
     [new Error('LLM request failed: 500 oops'), /overloaded/],

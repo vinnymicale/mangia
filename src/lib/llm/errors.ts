@@ -9,7 +9,12 @@ export type ProblemKind = 'service' | 'answer' | 'refused'
 
 /** A model failure whose message is already fit to show the cook. */
 export class ModelProblem extends Error {
-  constructor(readonly kind: ProblemKind, message: string) {
+  constructor(
+    readonly kind: ProblemKind,
+    message: string,
+    /** Whether another model on the same key might still answer. */
+    readonly canSwitch = false,
+  ) {
     super(message)
     this.name = 'ModelProblem'
   }
@@ -39,21 +44,24 @@ export function explainModelError(error: unknown): ModelProblem {
   }
   if (status === 429) {
     // Google reports a model the plan leaves out as a quota of zero.
-    return /limit: 0\b/.test(raw.message)
-      ? new ModelProblem('service', 'Your API key’s plan doesn’t include this AI model. Choose another one under Settings.')
-      : new ModelProblem('service', 'You’ve reached the AI model’s usage limit. Wait a minute and try again. If it keeps happening, the daily limit is used up.')
+    const message = /limit: 0\b/.test(raw.message)
+      ? 'Your API key’s plan doesn’t include this AI model. Choose another one under Settings.'
+      : /per ?day/i.test(raw.message)
+        ? 'You’ve used up today’s free requests for this AI model. Try again tomorrow, or choose another one under Settings.'
+        : 'You’ve reached the AI model’s usage limit. Wait a minute and try again.'
+    return new ModelProblem('service', message, true)
   }
   if (status === 404) {
-    return new ModelProblem('service', 'The AI model set under Settings isn’t available. Choose another one there.')
+    return new ModelProblem('service', 'The AI model set under Settings isn’t available. Choose another one there.', true)
   }
   if (status !== null && status >= 500) {
-    return new ModelProblem('service', 'The AI model is overloaded right now. Try again in a few minutes.')
+    return new ModelProblem('service', 'The AI model is overloaded right now. Try again in a few minutes.', true)
   }
   if (status === 400 || status === 403 || status === 413) {
     return new ModelProblem('refused', 'the AI model couldn’t open it, so it may be private or deleted')
   }
   if (/abort|timed? ?out/i.test(`${raw.name} ${raw.message}`)) {
-    return new ModelProblem('service', 'The AI model took too long to answer. Try again in a few minutes.')
+    return new ModelProblem('service', 'The AI model took too long to answer. Try again in a few minutes.', true)
   }
   if (/fetch failed|ECONN|ENOTFOUND|network/i.test(raw.message)) {
     return new ModelProblem('service', 'The AI service couldn’t be reached. Check the server’s internet connection and try again.')
