@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import {
-  DIET_PREFERENCES, MAX_RECIPES_PER_WEEK, SETTING_KEYS, PROVIDERS, parseList,
+  DEFAULT_GEMINI_MODEL, DIET_PREFERENCES, MAX_RECIPES_PER_WEEK, SETTING_KEYS, PROVIDERS, parseList,
   type DietPreference, type SettingKey, type ProviderKind,
 } from './config-shared'
 import { getSettings, setSetting, clearSetting } from './db/settings'
@@ -56,7 +56,7 @@ export function flyerUrl(): string {
 }
 
 const MODEL_DEFAULTS: Record<ProviderKind, string> = {
-  gemini: 'gemini-4-hydrogen',
+  gemini: DEFAULT_GEMINI_MODEL,
   'openai-compatible': 'gpt-4o-mini',
 }
 

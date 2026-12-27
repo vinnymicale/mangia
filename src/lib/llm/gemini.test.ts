@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { GeminiProvider } from './gemini'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { GeminiProvider, forgetStalls } from './gemini'
 
 const DRAFT_JSON = JSON.stringify({
   title: 'Nonna Pasta',
@@ -120,26 +120,52 @@ describe('GeminiProvider nutrition methods', () => {
   })
 })
 
-describe('GeminiProvider backup model', () => {
-  const busy = () => Object.assign(new Error('high demand'), { status: 503 })
+describe('GeminiProvider fallbacks', () => {
+  const fails = (status: number, message = 'high demand') => Object.assign(new Error(message), { status })
+  const stall = () => new DOMException('This operation was aborted', 'AbortError')
+  const asked = (mock: ReturnType<typeof stubClient>) => mock.mock.calls.map(([call]) => call.model)
 
-  it('asks the backup when the chosen model is out of service', async () => {
-    const provider = new GeminiProvider('key', 'gemini-test')
-    const generateContent = stubClient(provider, DRAFT_JSON).mockRejectedValueOnce(busy())
+  beforeEach(() => {
+    forgetStalls()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('works down the order until a model answers', async () => {
+    const provider = new GeminiProvider('key', 'gemini-4-hydrogen')
+    const generateContent = stubClient(provider, DRAFT_JSON)
+      .mockRejectedValueOnce(fails(429, 'per day limit exceeded'))
+      .mockRejectedValueOnce(fails(503))
     expect((await provider.extractRecipe('pasta')).title).toBe('Nonna Pasta')
-    expect(generateContent.mock.calls.map(([call]) => call.model)).toEqual(['gemini-test', 'gemini-3.5-flash-lite'])
+    expect(asked(generateContent)).toEqual(['gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash'])
+    expect(provider.answeredBy).toBe('gemini-3.8-flash')
   })
 
-  it('reports the chosen model’s failure when both fail', async () => {
+  it('goes straight to the quickest after two stalls, and skips them next time', async () => {
+    const provider = new GeminiProvider('key', 'gemini-4-hydrogen')
+    const generateContent = stubClient(provider, DRAFT_JSON)
+      .mockRejectedValueOnce(stall())
+      .mockRejectedValueOnce(stall())
+    await provider.extractRecipe('pasta')
+    expect(asked(generateContent)).toEqual(['gemini-4-hydrogen', 'gemini-helium', 'gemini-3.5-flash-lite'])
+
+    generateContent.mockClear()
+    await provider.extractRecipe('pasta')
+    expect(asked(generateContent)).toEqual(['gemini-3.8-flash'])
+  })
+
+  it('reports the chosen model’s failure when every model fails', async () => {
     const provider = new GeminiProvider('key', 'gemini-test')
-    stubClient(provider, '').mockRejectedValueOnce(busy()).mockRejectedValueOnce(new Error('other'))
+    const generateContent = stubClient(provider, '')
+      .mockRejectedValue(fails(500, 'other'))
+      .mockRejectedValueOnce(fails(503))
     await expect(provider.extractRecipe('pasta')).rejects.toThrow('high demand')
+    expect(generateContent).toHaveBeenCalledTimes(7)
   })
 
   it('does not try another model with a key that was refused', async () => {
     const provider = new GeminiProvider('key', 'gemini-test')
-    const refused = Object.assign(new Error('API key not valid.'), { status: 400 })
-    const generateContent = stubClient(provider, '').mockRejectedValue(refused)
+    const generateContent = stubClient(provider, '').mockRejectedValue(fails(400, 'API key not valid.'))
     await expect(provider.extractRecipe('pasta')).rejects.toThrow('API key')
     expect(generateContent).toHaveBeenCalledOnce()
   })

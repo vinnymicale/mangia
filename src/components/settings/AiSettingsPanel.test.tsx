@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AiSettingsPanel } from './AiSettingsPanel'
 import type { DescribedConfig } from '@/lib/config'
@@ -76,5 +76,24 @@ describe('AiSettingsPanel', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('Provider'), 'openai-compatible')
     expect(screen.getByLabelText('Base URL')).toBeInTheDocument()
+  })
+
+  it('lists the models in the order they are asked, following the box', async () => {
+    render(<AiSettingsPanel initial={llm()} />)
+    const names = () =>
+      within(screen.getByRole('list', { name: 'Order models are used' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    expect(names()[0]).toBe('1gemini-2.5-flashYour choice')
+    expect(names()[1]).toBe('2gemini-4-hydrogen')
+    expect(names().at(-1)).toContain('gemini-3.5-flash-lite')
+
+    await userEvent.clear(screen.getByLabelText('Model'))
+    await userEvent.type(screen.getByLabelText('Model'), 'gemini-helium')
+    expect(names().slice(0, 2)).toEqual(['1gemini-heliumYour choice', '2gemini-4-hydrogen'])
+    expect(names().filter((name) => name?.includes('helium'))).toHaveLength(1)
+
+    await userEvent.selectOptions(screen.getByLabelText('Provider'), 'openai-compatible')
+    expect(screen.queryByRole('list', { name: 'Order models are used' })).toBeNull()
   })
 })

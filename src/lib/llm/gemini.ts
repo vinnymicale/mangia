@@ -1,4 +1,5 @@
 import { GoogleGenAI, type ContentListUnion } from '@google/genai'
+import { geminiModelOrder } from '@/lib/config-shared'
 import { parseIngredientLine } from '@/lib/parsing/parseIngredient'
 import type { ParsedIngredient } from '@/lib/parsing/types'
 import {
@@ -27,19 +28,28 @@ import {
 import { FLYER_PAIRS_PROMPT, flyerPairsMessage, parseFlyerPairs, type FlyerPair } from './flyer'
 import type { Nutrients } from '@/lib/nutrition/types'
 
-/**
- * Stands in when the chosen model cannot answer. The better free models allow
- * as few as 20 requests a day and are often overloaded; this one is quick, and
- * each model has a limit of its own.
- */
-const BACKUP_MODEL = 'gemini-3.5-flash-lite'
-
 /** How long to wait on one model, retries included, before moving on. */
 const TEXT_TIMEOUT_MS = 25_000
-const VIDEO_TIMEOUT_MS = 120_000
+const VIDEO_TIMEOUT_MS = 90_000
+
+/** After this many models stall on one request, only the quickest is still tried. */
+const MAX_STALLS = 2
+
+/**
+ * Models that stalled lately, and when to try them again, so that one slow
+ * spell is waited out once and not on every request. Being out of quota is not
+ * kept: Google says so at once, and asking is free.
+ */
+const STALL_REST_MS = 10 * 60_000
+const restingUntil = new Map<string, number>()
+
+export function forgetStalls() {
+  restingUntil.clear()
+}
 
 export class GeminiProvider implements LlmProvider {
   readonly name = 'gemini'
+  answeredBy: string | null = null
   private client: GoogleGenAI
   private model: string
 
@@ -64,22 +74,32 @@ export class GeminiProvider implements LlmProvider {
     return response.text ?? ''
   }
 
-  /** Asks the chosen model, then the backup when the first is out of service. */
+  /** Asks the chosen model, then the others in turn while each is out of service. */
   private async ask(contents: ContentListUnion, timeout = TEXT_TIMEOUT_MS): Promise<string> {
-    try {
-      return await this.askModel(this.model, contents, timeout)
-    } catch (error) {
-      // A bad key fails the same way on any model.
-      const { kind, canSwitch } = explainModelError(error)
-      if (kind !== 'service' || !canSwitch || this.model === BACKUP_MODEL) throw error
-      console.warn(`${this.model} could not answer, so ${BACKUP_MODEL} was asked instead.`)
+    const order = geminiModelOrder(this.model)
+    let first: unknown = null
+    let stalls = 0
+    for (const [index, model] of order.entries()) {
+      const last = index === order.length - 1
+      if (!last && (stalls >= MAX_STALLS || (restingUntil.get(model) ?? 0) > Date.now())) continue
       try {
-        return await this.askModel(BACKUP_MODEL, contents, timeout)
-      } catch {
-        // The first failure is about the model the cook chose, so it is the one to report.
-        throw error
+        const answer = await this.askModel(model, contents, timeout)
+        this.answeredBy = model
+        return answer
+      } catch (error) {
+        const problem = explainModelError(error)
+        // A bad key or an unreadable video fails the same way on any model.
+        if (index === 0 && !problem.canSwitch) throw error
+        console.warn(`${model} could not answer: ${problem.message}`)
+        if (problem.stalled) {
+          stalls += 1
+          restingUntil.set(model, Date.now() + STALL_REST_MS)
+        }
+        first ??= error
       }
     }
+    // The earliest failure is about the model nearest the cook's choice.
+    throw first
   }
 
   private generate(system: string, user: string): Promise<string> {

@@ -14,6 +14,8 @@ export class ModelProblem extends Error {
     message: string,
     /** Whether another model on the same key might still answer. */
     readonly canSwitch = false,
+    /** Whether it kept us waiting rather than saying no. */
+    readonly stalled = false,
   ) {
     super(message)
     this.name = 'ModelProblem'
@@ -61,7 +63,7 @@ export function explainModelError(error: unknown): ModelProblem {
     return new ModelProblem('refused', 'the AI model couldn’t open it, so it may be private or deleted')
   }
   if (/abort|timed? ?out/i.test(`${raw.name} ${raw.message}`)) {
-    return new ModelProblem('service', 'The AI model took too long to answer. Try again in a few minutes.', true)
+    return new ModelProblem('service', 'The AI model took too long to answer. Try again in a few minutes.', true, true)
   }
   if (/fetch failed|ECONN|ENOTFOUND|network/i.test(raw.message)) {
     return new ModelProblem('service', 'The AI service couldn’t be reached. Check the server’s internet connection and try again.')

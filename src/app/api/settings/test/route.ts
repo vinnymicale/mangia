@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       // The smallest real call the interface offers. One trivial line is enough
       // to prove the key, the model name, and the endpoint all resolve.
       await provider.parseIngredientLines(['1 cup flour'])
-      return NextResponse.json({ ok: true, detail: `${provider.name} answered.` })
+      return NextResponse.json({ ok: true, detail: `${provider.answeredBy ?? provider.name} answered.` })
     }
 
     if (parsed.data.target === 'usda') {

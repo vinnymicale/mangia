@@ -9,11 +9,52 @@ import { Field, Outcome, SecretField, saveSettings, testConnection } from './Set
 import type { DescribedConfig } from '@/lib/config'
 // Values come from config-shared, not config: importing a runtime value from
 // config.ts here would pull the database layer into the browser bundle.
-import { PROVIDERS, type ProviderKind } from '@/lib/config-shared'
+import { PROVIDERS, geminiModelOrder, type ProviderKind } from '@/lib/config-shared'
 
 const PROVIDER_LABELS: Record<ProviderKind, string> = {
   gemini: 'Google Gemini',
   'openai-compatible': 'OpenAI-compatible',
+}
+
+/** What gets asked, in order. Follows the model box as it is typed in. */
+function ModelOrder({ models }: { models: string[] }) {
+  return (
+    <Field
+      label="Order models are used"
+      hint={
+        <>
+          If a model has used up its free requests for the day, is overloaded or is too slow, Mangia
+          asks the next one. Each has its own daily limit, which resets at midnight Pacific time.{' '}
+          <a
+            href="https://aistudio.google.com/rate-limit"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="font-semibold text-(--color-accent) underline underline-offset-2"
+          >
+            See your usage
+          </a>
+        </>
+      }
+    >
+      <ol
+        aria-label="Order models are used"
+        className="divide-y divide-(--color-border) rounded-lg border border-(--color-border)"
+      >
+        {models.map((name, index) => (
+          <li key={name} className="flex items-baseline gap-3 px-3.5 py-2 text-sm">
+            <span className="tnum w-4 text-right font-semibold text-(--color-accent)">
+              {index + 1}
+            </span>
+            <span className="min-w-0 flex-1 break-words">{name}</span>
+            {index === 0 && <span className="text-xs text-(--color-ink-2)">Your choice</span>}
+            {index > 0 && index === models.length - 1 && (
+              <span className="text-xs text-(--color-ink-2)">Last resort</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </Field>
+  )
 }
 
 /**
@@ -116,6 +157,8 @@ export function AiSettingsPanel({ initial }: { initial: DescribedConfig['llm'] }
           className={cn(field, 'w-full')}
         />
       </Field>
+
+      {provider === 'gemini' && <ModelOrder models={geminiModelOrder(model)} />}
 
       {/* Only an OpenAI-compatible endpoint needs an address; Gemini's is fixed. */}
       {provider === 'openai-compatible' && (

@@ -44,6 +44,8 @@ export type VideoSource =
   | { kind: 'bytes'; data: Buffer; mimeType: string }
 
 export interface LlmProvider {
+  /** The model behind the latest answer, where more than one may be asked. */
+  answeredBy?: string | null
   readonly name: string
   /** Extracts a structured recipe from freeform page or note text. */
   extractRecipe(text: string): Promise<RecipeDraft>
