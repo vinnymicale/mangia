@@ -27,7 +27,8 @@ export async function POST(request: Request) {
         : await importFromUrl(url)
     return NextResponse.json(result)
   } catch (error) {
+    // Both importers throw messages written for the cook, so nothing is added.
     const message = error instanceof Error ? error.message : String(error)
-    return NextResponse.json({ error: `Import failed: ${message}` }, { status: 502 })
+    return NextResponse.json({ error: message }, { status: 502 })
   }
 }

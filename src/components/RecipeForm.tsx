@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { IngredientReviewTable } from './IngredientReviewTable'
-import { UnknownIngredientPrompt, type AliasChoice } from './UnknownIngredientPrompt'
+import { TokenPicker, type PickerOption } from './TokenPicker'
+import { UnknownIngredientPrompt } from './UnknownIngredientPrompt'
 import { button, field, label as labelClass } from '@/components/ui'
+import { looseKey, normalizeIngredientName } from '@/lib/names'
 import { cn } from '@/lib/utils'
 import type { ParsedIngredient } from '@/lib/parsing/types'
 import type { NutritionOverride } from '@/lib/db/nutrition'
@@ -49,6 +51,39 @@ function toIntOrNull(raw: string): number | null {
   return Number.isFinite(value) && value >= 0 ? value : null
 }
 
+/** The rows worth saving, trimmed: a line left entirely blank is not one. */
+function filledRows(rows: ParsedIngredient[]): ParsedIngredient[] {
+  return rows
+    .map((row) => ({
+      ...row,
+      ingredient: row.ingredient.trim(),
+      unit: row.unit?.trim() || null,
+      note: row.note?.trim() || null,
+    }))
+    .filter((row) => row.ingredient !== '' || row.quantity !== null || row.unit || row.note)
+}
+
+/** Names in the recipe that the library has under no name or alias. */
+function unknownNames(rows: ParsedIngredient[], library: PickerOption[]): string[] {
+  const known = new Set(library.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]))
+  const names = rows.map((row) => normalizeIngredientName(row.ingredient))
+  return [...new Set(names)].filter((name) => name !== '' && !known.has(name))
+}
+
+/** Spells each tag the way the library already does, dropping any repeats. */
+function alignTags(tags: string[], existing: PickerOption[]): string[] {
+  const names = new Map(existing.map((tag) => [looseKey(tag.name), tag.name]))
+  const exact = new Set(existing.map((tag) => tag.name))
+  return [
+    ...new Set(
+      tags.map((tag) => {
+        const name = tag.trim().toLowerCase()
+        return exact.has(name) ? name : (names.get(looseKey(name)) ?? name)
+      }),
+    ),
+  ]
+}
+
 /**
  * `above` is rendered inside the form, before the first field -- the photo
  * import shows the original card there so the source stays next to what was
@@ -64,12 +99,40 @@ export function RecipeForm({
   const router = useRouter()
   const [value, setValue] = useState(initial)
   const [cleaningUp, setCleaningUp] = useState(false)
-  const [unknown, setUnknown] = useState<string[]>([])
-  const [aliases, setAliases] = useState<AliasChoice[]>([])
+  const [tagOptions, setTagOptions] = useState<PickerOption[]>([])
+  /** Read on the first save attempt; null until then, which hides the prompt. */
+  const [library, setLibrary] = useState<PickerOption[] | null>(null)
+  const [matches, setMatches] = useState<Record<string, string[]>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [nutrition, setNutrition] = useState(() => toDraft(initial.nutritionOverride ?? null))
   const [nutritionNote, setNutritionNote] = useState(initial.nutritionOverride?.note ?? '')
+
+  // Worked out from the rows as they are, so renaming or deleting a line above
+  // changes the prompt with it.
+  const unknown = useMemo(
+    () => (library === null ? [] : unknownNames(value.ingredients, library)),
+    [library, value.ingredients],
+  )
+
+  useEffect(() => {
+    let stale = false
+    void (async () => {
+      try {
+        const rows = await (await fetch('/api/tags')).json()
+        if (stale || !Array.isArray(rows)) return
+        const options = rows.map((row: { name: string }) => ({ name: row.name }))
+        setTagOptions(options)
+        // An import brings its own spelling of tags the library already has.
+        setValue((current) => ({ ...current, tags: alignTags(current.tags, options) }))
+      } catch {
+        // The picker still takes a typed tag without the list.
+      }
+    })()
+    return () => {
+      stale = true
+    }
+  }, [])
 
   function patch(next: Partial<RecipeFormValue>) {
     setValue((current) => ({ ...current, ...next }))
@@ -112,32 +175,46 @@ export function RecipeForm({
       ? { ...nutrients, note: nutritionNote.trim() === '' ? null : nutritionNote.trim() }
       : null
 
+    const rows = filledRows(value.ingredients)
+    const unnamed = rows.find((row) => row.ingredient === '')
+    if (unnamed) {
+      setError('One of the ingredient lines has no ingredient. Name it or remove the line.')
+      return
+    }
+
     setSaving(true)
     setError(null)
     try {
-      const names = value.ingredients.map((row) => row.ingredient).filter(Boolean)
-
       // First save attempt checks the vocabulary; the user confirms, then saves.
-      if (unknown.length === 0) {
-        const check = await fetch('/api/unknown-ingredients', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ names }),
-        })
-        const { unknown: found } = await check.json()
-        if (found.length > 0) {
-          setUnknown(found)
+      if (library === null) {
+        const check = await fetch('/api/ingredients/names')
+        const found = await check.json()
+        if (!check.ok) throw new Error(found.error ?? 'Your ingredients could not be read.')
+        setLibrary(found.ingredients)
+        if (unknownNames(rows, found.ingredients).length > 0) {
           setSaving(false)
           return
         }
       }
+
+      // One match is another name for the same thing, and is remembered. Several
+      // mean the line was several ingredients, so it becomes a line for each.
+      const matchesFor = (name: string) => (unknown.includes(name) ? (matches[name] ?? []) : [])
+      const aliases = unknown.flatMap((name) => {
+        const [canonical, ...more] = matchesFor(name)
+        return canonical && more.length === 0 ? [{ alias: name, canonical }] : []
+      })
+      const ingredients = rows.flatMap((row) => {
+        const matched = matchesFor(normalizeIngredientName(row.ingredient))
+        return matched.length > 1 ? matched.map((ingredient) => ({ ...row, ingredient })) : [row]
+      })
 
       const response = await fetch(
         value.id ? `/api/recipes/${value.id}` : '/api/recipes',
         {
           method: value.id ? 'PUT' : 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...value, nutritionOverride, aliases }),
+          body: JSON.stringify({ ...value, ingredients, nutritionOverride, aliases }),
         },
       )
       const body = await response.json()
@@ -260,19 +337,19 @@ export function RecipeForm({
         />
       </label>
 
-      <label className="block">
+      <div>
         <span className={labelClass}>Tags</span>
-        <input
-          className={cn(field, 'mt-1.5')}
-          placeholder="weeknight, pasta"
-          defaultValue={value.tags.join(', ')}
-          onChange={(event) =>
-            patch({
-              tags: event.target.value.split(',').map((tag) => tag.trim()).filter(Boolean),
-            })
-          }
-        />
-      </label>
+        <div className="mt-1.5">
+          <TokenPicker
+            label="Tags"
+            placeholder="Choose or create tags"
+            options={tagOptions}
+            value={value.tags}
+            onChange={(tags) => patch({ tags })}
+            markNew={tagOptions.length > 0}
+          />
+        </div>
+      </div>
 
       {/* Only for a recipe whose real figures are known -- a label, a source
           page. Left empty, the recipe page estimates from the ingredients. */}
@@ -299,7 +376,12 @@ export function RecipeForm({
       </div>
       </div>
 
-      <UnknownIngredientPrompt unknown={unknown} choices={aliases} onChange={setAliases} />
+      <UnknownIngredientPrompt
+        unknown={unknown}
+        library={library ?? []}
+        matches={matches}
+        onChange={(name, next) => setMatches((current) => ({ ...current, [name]: next }))}
+      />
 
       {error && (
         <p

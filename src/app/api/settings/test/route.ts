@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { resolveConfig } from '@/lib/config'
 import { buildProvider } from '@/lib/llm'
+import { explainModelError } from '@/lib/llm/errors'
 import { checkAccess } from '@/lib/backup/drive'
 import { DEMO_KEY, searchFoods } from '@/lib/nutrition/usda'
 
@@ -49,7 +50,10 @@ export async function POST(request: Request) {
     const name = await checkAccess(config.drive.key, config.drive.folderId)
     return NextResponse.json({ ok: true, detail: `Connected to "${name}".` })
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'The test failed.'
+    const detail =
+      parsed.data.target === 'llm'
+        ? explainModelError(error).message
+        : error instanceof Error ? error.message : 'The test failed.'
     return NextResponse.json({ ok: false, detail })
   }
 }

@@ -11,8 +11,11 @@ export const DraftIngredientSchema = z.object({
   note: z.string().nullable().default(null),
 })
 
+export type DraftIngredient = z.infer<typeof DraftIngredientSchema>
+
 export const RecipeDraftSchema = z.object({
-  title: z.string().min(1),
+  /** Empty when the source never names the dish; the form asks for one. */
+  title: z.string(),
   description: z.string().nullable().default(null),
   instructions: z.string().default(''),
   servings: z.number().int().positive().nullable().default(null),
@@ -59,9 +62,10 @@ export interface LlmProvider {
    * Throws when the configured model cannot watch video, which is most of
    * them. Like the image method, that is expected rather than exceptional --
    * the video import path catches it and falls back to whatever the caption
-   * gave it.
+   * gave it. `caption` is the text posted with the video, which often has the
+   * amounts the cook never says aloud.
    */
-  extractRecipeFromVideo(source: VideoSource): Promise<RecipeDraft>
+  extractRecipeFromVideo(source: VideoSource, caption?: string): Promise<RecipeDraft>
   /**
    * Picks, for each ingredient, the USDA candidate that is the same food, or
    * null. One call covers a whole recipe. The result lines up with `items`.
@@ -78,27 +82,42 @@ export interface LlmProvider {
   judgeFlyerPairs(pairs: FlyerPair[]): Promise<(boolean | null)[]>
 }
 
-export const EXTRACT_RECIPE_PROMPT = `You extract structured recipes from text.
-Return ONLY valid JSON matching this shape:
+/** How to fill one ingredient. Every prompt that returns them uses this. */
+const INGREDIENT_RULES = `Each ingredient has four separate fields. Never repeat one field's content in another:
+- "quantity": the amount, as a plain number. Convert fractions to decimals (1/2 becomes 0.5, 1 1/2 becomes 1.5). For a range, use the lower bound. Use null when no amount is given.
+- "unit": the measure only, singular and spelled out: "cup", "tablespoon", "teaspoon", "gram", "ounce", "pound", "clove", "can", "pinch". Use null for things that are simply counted (2 eggs).
+- "ingredient": the name of the food and nothing else, the way it would be written on a shopping list. It must not contain a number, a measure, a size of package, or how it is prepared. Keep words that change what you would buy ("smoked paprika", "low-sodium soy sauce", "boneless chicken thighs").
+- "note": everything else: preparation, package size, alternatives, "to taste", "divided", "optional". Use null when there is nothing.
+Write one entry per food. When a line names two foods bought separately ("salt and pepper"), return two entries.
+
+Examples:
+"2 1/2 cups all-purpose flour, sifted" -> {"quantity":2.5,"unit":"cup","ingredient":"all-purpose flour","note":"sifted"}
+"3 cloves garlic, minced" -> {"quantity":3,"unit":"clove","ingredient":"garlic","note":"minced"}
+"1 (15 oz) can chickpeas, drained" -> {"quantity":1,"unit":"can","ingredient":"chickpeas","note":"15 oz, drained"}
+"2 large eggs" -> {"quantity":2,"unit":null,"ingredient":"eggs","note":"large"}
+"200g/7oz feta" -> {"quantity":200,"unit":"gram","ingredient":"feta","note":null}
+"salt and pepper to taste" -> {"quantity":null,"unit":null,"ingredient":"salt","note":"to taste"}, {"quantity":null,"unit":null,"ingredient":"black pepper","note":"to taste"}`
+
+const RECIPE_SHAPE = `Return ONLY valid JSON, one object matching this shape:
 {"title":string,"description":string|null,"instructions":string,
  "servings":number|null,"prepMinutes":number|null,"cookMinutes":number|null,
  "ingredients":[{"quantity":number|null,"unit":string|null,"ingredient":string,"note":string|null}],
- "tags":string[]}
+ "tags":string[]}`
+
+export const EXTRACT_RECIPE_PROMPT = `You extract structured recipes from text.
+${RECIPE_SHAPE}
 
 Rules:
-- "instructions" is markdown, one numbered step per line.
-- "ingredient" is the food itself, without quantity, unit, or preparation.
-- "note" holds preparation ("minced", "divided", "room temperature").
+- "title" is the name of the dish. When the text never names it, write a short plain name from what is cooked. Leave out hashtags, emoji and phrases like "the best ever".
+- "instructions" is markdown, one numbered step per line. Leave it empty when the text gives no method; never make one up.
 - Use null, never a guess, when a value is absent.
-- Convert fractions to decimals (1/2 becomes 0.5).
-- For a range, use the lower bound.`
+- Ignore links, hashtags, sponsors and anything that is not the recipe.
+- When the text holds no recipe, return empty "ingredients" and "instructions".
+
+${INGREDIENT_RULES}`
 
 export const EXTRACT_RECIPE_FROM_IMAGE_PROMPT = `You transcribe recipes from photographs, usually handwritten cards.
-Return ONLY valid JSON matching this shape:
-{"title":string,"description":string|null,"instructions":string,
- "servings":number|null,"prepMinutes":number|null,"cookMinutes":number|null,
- "ingredients":[{"quantity":number|null,"unit":string|null,"ingredient":string,"note":string|null}],
- "tags":string[]}
+${RECIPE_SHAPE}
 
 Rules:
 - Transcribe what is written. Do not normalise wording, correct a recipe you
@@ -107,39 +126,34 @@ Rules:
   quantity is recoverable; a wrong one is not.
 - Keep the card's own words for "ingredient" and "note".
 - "instructions" is markdown, one numbered step per line.
-- "ingredient" is the food itself, without quantity, unit, or preparation.
-- "note" holds preparation ("minced", "divided", "room temperature").
-- Convert fractions to decimals (1/2 becomes 0.5).
-- For a range, use the lower bound.`
+
+${INGREDIENT_RULES}`
 
 export const EXTRACT_RECIPE_FROM_VIDEO_PROMPT = `You extract recipes from cooking videos.
-Return ONLY valid JSON matching this shape:
-{"title":string,"description":string|null,"instructions":string,
- "servings":number|null,"prepMinutes":number|null,"cookMinutes":number|null,
- "ingredients":[{"quantity":number|null,"unit":string|null,"ingredient":string,"note":string|null}],
- "tags":string[]}
+${RECIPE_SHAPE}
 
 Rules:
+- "title" is the name of the dish. When the video never names it, write a short plain name from what is cooked. Leave out hashtags, emoji and phrases like "the best ever".
 - Use what is said and what is shown, including on-screen text and any
   ingredient list the video displays.
+- The post's caption may be given after these rules. It is part of the source:
+  where it lists ingredients or amounts, trust it over what you hear, and take
+  anything it leaves out from the video.
 - Ignore the intro, the sign-off, sponsor reads, and anything about a
   different dish.
 - Cooks often say "a splash", "a good glug", or nothing at all. Use null for
-  that quantity. Never invent a number to fill the field.
+  that quantity and put their words in "note". Never invent a number.
 - Give every step the video performs, in order, even one mentioned only in
   passing.
 - "instructions" is markdown, one numbered step per line.
-- "ingredient" is the food itself, without quantity, unit, or preparation.
-- "note" holds preparation ("minced", "divided", "room temperature").
-- Convert fractions to decimals (1/2 becomes 0.5).
-- For a range, use the lower bound.`
+- When there is no recipe in it, return empty "ingredients" and "instructions".
 
-export const PARSE_LINES_PROMPT =`You structure recipe ingredient lines.
-Return ONLY a JSON array, one object per input line, in the same order:
+${INGREDIENT_RULES}`
+
+export const PARSE_LINES_PROMPT = `You structure recipe ingredient lines.
+Return ONLY a JSON array with exactly one object per input line, in the same order:
 [{"quantity":number|null,"unit":string|null,"ingredient":string,"note":string|null}]
 
-Rules:
-- "ingredient" is the food itself, without quantity, unit, or preparation.
-- "note" holds preparation or descriptive text.
-- Use null, never a guess, when a value is absent.
-- Convert fractions to decimals. For a range, use the lower bound.`
+${INGREDIENT_RULES}
+
+One exception here: a line that names two foods still gets one object, with both names in "ingredient" ("salt and pepper").`

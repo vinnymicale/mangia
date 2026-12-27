@@ -1,7 +1,6 @@
+import { parseIngredientLine } from '@/lib/parsing/parseIngredient'
 import type { ParsedIngredient } from '@/lib/parsing/types'
 import {
-  RecipeDraftSchema,
-  DraftIngredientSchema,
   EXTRACT_RECIPE_PROMPT,
   EXTRACT_RECIPE_FROM_IMAGE_PROMPT,
   PARSE_LINES_PROMPT,
@@ -9,7 +8,7 @@ import {
   type RecipeDraft,
   type VideoSource,
 } from './types'
-import { z } from 'zod'
+import { parseDraft, parseLinesAnswer } from './draft'
 import {
   ESTIMATE_NUTRITION_PROMPT,
   ESTIMATE_UNIT_WEIGHTS_PROMPT,
@@ -24,10 +23,6 @@ import {
 } from './nutrition'
 import { FLYER_PAIRS_PROMPT, flyerPairsMessage, parseFlyerPairs, type FlyerPair } from './flyer'
 import type { Nutrients } from '@/lib/nutrition/types'
-
-function stripFences(text: string): string {
-  return text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim()
-}
 
 /** Works against OpenAI, Ollama, and LM Studio via a chat-completions endpoint. */
 export class OpenAiCompatibleProvider implements LlmProvider {
@@ -66,7 +61,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   async extractRecipe(text: string): Promise<RecipeDraft> {
     const raw = await this.generate(EXTRACT_RECIPE_PROMPT, text)
-    return RecipeDraftSchema.parse(JSON.parse(stripFences(raw)))
+    return parseDraft(raw)
   }
 
   /**
@@ -108,7 +103,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     }
     const body = await response.json()
     const raw = body.choices?.[0]?.message?.content ?? ''
-    return RecipeDraftSchema.parse(JSON.parse(stripFences(raw)))
+    return parseDraft(raw)
   }
 
   /**
@@ -116,28 +111,20 @@ export class OpenAiCompatibleProvider implements LlmProvider {
    * backend behind this provider accepts one; pretending otherwise would send
    * a request that can only fail slowly and expensively.
    */
-  async extractRecipeFromVideo(_source: VideoSource): Promise<RecipeDraft> {
+  async extractRecipeFromVideo(_source: VideoSource, _caption?: string): Promise<RecipeDraft> {
     throw new Error(
       'This model cannot watch video. Configure Gemini to import from a video URL.',
     )
   }
 
   async parseIngredientLines(lines: string[]): Promise<ParsedIngredient[]> {
-    const raw = await this.generate(PARSE_LINES_PROMPT, lines.join('\n'))
-    const payload = JSON.parse(stripFences(raw))
-    // A json_object response may wrap the array under a key.
-    const array = Array.isArray(payload)
-      ? payload
-      : (payload.ingredients ?? payload.results ?? [])
-    const parsed = z.array(DraftIngredientSchema).parse(array)
-    return parsed.map((p, i) => ({
-      quantity: p.quantity,
-      unit: p.unit,
-      ingredient: p.ingredient,
-      note: p.note,
-      rawText: lines[i] ?? p.ingredient,
-      confidence: 'high' as const,
-    }))
+    const rows = parseLinesAnswer(await this.generate(PARSE_LINES_PROMPT, lines.join('\n')))
+    return lines.map((line, i) => {
+      const row = rows[i]
+      return row
+        ? { ...row, rawText: line, confidence: 'high' as const }
+        : { ...parseIngredientLine(line), confidence: 'low' as const }
+    })
   }
 
   async matchFoods(items: FoodMatchItem[]): Promise<(number | null)[]> {

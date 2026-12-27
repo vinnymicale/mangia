@@ -56,7 +56,7 @@ export function flyerUrl(): string {
 }
 
 const MODEL_DEFAULTS: Record<ProviderKind, string> = {
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-4-hydrogen',
   'openai-compatible': 'gpt-4o-mini',
 }
 

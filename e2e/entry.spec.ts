@@ -53,3 +53,37 @@ test('saves a typed recipe end to end', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
 })
+
+test('matches one new line to two ingredients already in the library', async ({ page, request }) => {
+  const id = Date.now()
+  await request.post('/api/recipes', {
+    data: {
+      title: `Seed ${id}`, instructions: '', tags: [`diet-${id}`],
+      ingredients: [{ ingredient: `salt ${id}` }, { ingredient: `pepper ${id}` }],
+    },
+  })
+  await page.goto('/recipes/new')
+  await page.getByLabel('Link or recipe').fill(`1 tsp salt & pepper mix ${id}\n2 cups oddity ${id}\n3 cups stray ${id}`)
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByLabel('Title').fill(`Matched ${id}`)
+  await page.getByRole('combobox', { name: 'Tags' }).fill(`diet ${id}`)
+  await page.getByRole('option', { name: `diet-${id}` }).click()
+  await page.getByRole('button', { name: 'Save recipe' }).click()
+
+  await expect(page.getByText('New to your library')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove line 2' }).click()
+  await expect(page.getByLabel('Quantity for line 2')).toHaveValue('3')
+  await expect(page.getByRole('combobox', { name: `Same as, for oddity ${id}` })).toHaveCount(0)
+
+  const match = page.getByRole('combobox', { name: `Same as, for salt & pepper mix ${id}` })
+  await match.fill(`salt ${id}`)
+  await match.press('Enter')
+  await match.fill(`pepper ${id}`)
+  await match.press('Enter')
+  await page.getByRole('button', { name: 'Confirm and save' }).click()
+
+  await expect(page.getByRole('heading', { name: `Matched ${id}` })).toBeVisible()
+  // Also named in the closed nutrition breakdown, which comes first.
+  await expect(page.getByText(`salt ${id}`, { exact: true }).last()).toBeVisible()
+  await expect(page.getByText(`pepper ${id}`, { exact: true }).last()).toBeVisible()
+})

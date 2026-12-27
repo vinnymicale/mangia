@@ -14,7 +14,7 @@ const DOWNLOAD_TIMEOUT_MS = 90_000
 
 export type DownloadOutcome =
   | { ok: true; data: Buffer; mimeType: string }
-  | { ok: false; reason: 'unavailable' | 'failed' | 'too-large' | 'timeout' }
+  | { ok: false; reason: 'unavailable' | 'failed' | 'private' | 'gone' | 'too-large' | 'timeout' }
 
 export interface VideoDownloadDeps {
   run?: (args: string[], outputPath: string) => Promise<void>
@@ -56,12 +56,51 @@ async function defaultRun(args: string[]): Promise<void> {
 }
 
 function classify(error: unknown): DownloadOutcome {
-  const err = error as NodeJS.ErrnoException & { killed?: boolean }
+  const err = error as NodeJS.ErrnoException & { killed?: boolean; stderr?: string }
   // No binary in the image, or not on PATH.
   if (err?.code === 'ENOENT') return { ok: false, reason: 'unavailable' }
   // execFile kills the child on timeout and flags it.
   if (err?.killed) return { ok: false, reason: 'timeout' }
+  const said = err?.stderr ?? ''
+  if (/private|log ?in|sign in|cookies|age[- ]restricted/i.test(said)) return { ok: false, reason: 'private' }
+  if (/removed|deleted|not available|unavailable|404/i.test(said)) return { ok: false, reason: 'gone' }
   return { ok: false, reason: 'failed' }
+}
+
+export interface PostText {
+  title: string | null
+  author: string | null
+  caption: string
+}
+
+/**
+ * Asks yt-dlp for the text posted with a video, without the video. It reads the
+ * whole caption, where a page's description tag may hold only the start of it.
+ * Null when it cannot, for any reason.
+ */
+export async function readPostText(url: string): Promise<PostText | null> {
+  try {
+    await assertPublicHost(assertWebUrl(url))
+    const { stdout } = await execFileAsync(
+      'yt-dlp',
+      [
+        '--no-playlist', '--no-warnings', '--skip-download', '--ignore-no-formats-error',
+        '--socket-timeout', '15',
+        '--print', '%(.{title,uploader,description})j',
+        url,
+      ],
+      { timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
+    )
+    const post = JSON.parse(stdout) as Record<string, unknown>
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+    return {
+      title: text(post.title) || null,
+      author: text(post.uploader) || null,
+      caption: text(post.description),
+    }
+  } catch {
+    return null
+  }
 }
 
 /**

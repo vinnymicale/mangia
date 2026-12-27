@@ -33,7 +33,7 @@ function findRecipes(recipes: PickableRecipe[], query: string, filters: RecipeFi
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const max = Number.parseInt(filters.maxMinutes, 10)
   const found = recipes.filter((recipe) => {
-    if (filters.tag !== '' && !recipe.tags.includes(filters.tag)) return false
+    if (!filters.tags.every((tag) => recipe.tags.includes(tag))) return false
     if (max > 0 && recipe.minutes > max) return false
     if (filters.favorites === '1' && !recipe.favorite) return false
     const text = [recipe.title, recipe.description, ...recipe.tags, ...recipe.ingredients]
@@ -53,7 +53,7 @@ export function RecipePicker({ recipes, onList }: {
 }) {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<RecipeFilterValue>({
-    tag: '', sort: 'recent', maxMinutes: '', favorites: '',
+    tags: [], sort: 'recent', maxMinutes: '', favorites: '',
   })
   const [shown, setShown] = useState(PAGE)
 
@@ -88,8 +88,8 @@ export function RecipePicker({ recipes, onList }: {
           compact
           tags={tags}
           value={filters}
-          onChange={(key, value) => {
-            setFilters((current) => ({ ...current, [key]: value }))
+          onChange={(patch) => {
+            setFilters((current) => ({ ...current, ...patch }))
             setShown(PAGE)
           }}
         />

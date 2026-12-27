@@ -1,17 +1,18 @@
 'use client'
 
+import { useMemo } from 'react'
 import { card } from '@/components/ui'
+import { TokenPicker, type PickerOption } from '@/components/TokenPicker'
+import { nameSimilarity } from '@/lib/names'
 import { cn } from '@/lib/utils'
 
-export interface AliasChoice {
-  alias: string
-  canonical: string
-}
-
 export interface UnknownIngredientPromptProps {
+  /** Names in the recipe the library does not have, as they stand right now. */
   unknown: string[]
-  choices: AliasChoice[]
-  onChange: (next: AliasChoice[]) => void
+  library: PickerOption[]
+  /** The library ingredients each unknown name was matched to. */
+  matches: Record<string, string[]>
+  onChange: (name: string, next: string[]) => void
 }
 
 /**
@@ -21,38 +22,64 @@ export interface UnknownIngredientPromptProps {
  */
 export function UnknownIngredientPrompt({
   unknown,
-  choices,
+  library,
+  matches,
   onChange,
 }: UnknownIngredientPromptProps) {
   if (unknown.length === 0) return null
-
-  function setCanonical(alias: string, canonical: string) {
-    const rest = choices.filter((choice) => choice.alias !== alias)
-    onChange(canonical.trim() === '' ? rest : [...rest, { alias, canonical: canonical.trim() }])
-  }
 
   return (
     <section className={cn(card, 'border-(--color-accent)/30 bg-(--color-accent-soft)/40 p-5')}>
       <h2 className="text-lg font-bold">New to your library</h2>
       <p className="mt-1.5 max-w-prose text-sm text-(--color-ink-2)">
-        These will be added as new ingredients. If one is another name for
-        something you already have, say so and they will match in future searches.
+        These will be added as new ingredients. If you already have one under another name, match
+        it. A line that is really two things, like “salt &amp; pepper”, can match both.
       </p>
-      <ul className="mt-4 space-y-2">
+      <ul className="mt-4 space-y-3">
         {unknown.map((name) => (
-          <li key={name} className="flex flex-wrap items-center gap-2">
-            <span className="min-w-32 text-sm font-medium">{name}</span>
-            <label className="flex-1 text-sm">
-              <span className="sr-only">Same as, for {name}</span>
-              <input
-                placeholder="same as… (optional)"
-                className="w-full rounded-md border border-(--color-border) bg-(--color-surface) px-2 py-1.5 text-sm transition-colors hover:border-(--color-border-hi) focus:border-(--color-accent) focus:outline-none"
-                onChange={(event) => setCanonical(name, event.target.value)}
-              />
-            </label>
-          </li>
+          <UnknownRow
+            key={name}
+            name={name}
+            library={library}
+            matched={matches[name] ?? []}
+            onChange={(next) => onChange(name, next)}
+          />
         ))}
       </ul>
     </section>
+  )
+}
+
+function UnknownRow({ name, library, matched, onChange }: {
+  name: string
+  library: PickerOption[]
+  matched: string[]
+  onChange: (next: string[]) => void
+}) {
+  // Likely matches first, so a near-duplicate is seen without searching for it.
+  const options = useMemo(() => {
+    const score = new Map(library.map((option) => [option, nameSimilarity(name, option.name)]))
+    return [...library].sort((a, b) => score.get(b)! - score.get(a)!)
+  }, [library, name])
+
+  return (
+    <li className="gap-3 sm:grid sm:grid-cols-[minmax(8rem,14rem)_minmax(0,1fr)] sm:items-start">
+      <span className="block py-2 text-sm font-medium break-words">{name}</span>
+      <div>
+        <TokenPicker
+          label={`Same as, for ${name}`}
+          placeholder="Add as new, or match to…"
+          options={options}
+          value={matched}
+          onChange={onChange}
+          markNew
+        />
+        {matched.length > 1 && (
+          <p className="mt-1 text-xs text-(--color-ink-2)">
+            Saved as {matched.length} lines, each with the same amount and note.
+          </p>
+        )}
+      </div>
+    </li>
   )
 }

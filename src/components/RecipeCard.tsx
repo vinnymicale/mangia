@@ -51,8 +51,7 @@ export function RecipeCard({
 }: RecipeCardProps) {
   const total = (prepMinutes ?? 0) + (cookMinutes ?? 0)
   const hasTime = subtitle === undefined && total > 0
-  // Two is all that fits on one line at the narrowest column without wrapping.
-  const shown = tags?.slice(0, 2) ?? []
+  const shown = tags ?? []
 
   return (
     <div className="group relative h-full transition-transform hover:-translate-y-0.5">

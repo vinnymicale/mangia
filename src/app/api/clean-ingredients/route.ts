@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getProvider } from '@/lib/llm'
+import { explainModelError } from '@/lib/llm/errors'
 
 const BodySchema = z.object({ lines: z.array(z.string()).min(1) })
 
@@ -15,7 +16,6 @@ export async function POST(request: Request) {
     const ingredients = await provider.parseIngredientLines(parsed.data.lines)
     return NextResponse.json({ ingredients })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return NextResponse.json({ error: `Clean-up failed: ${message}` }, { status: 502 })
+    return NextResponse.json({ error: `Clean-up failed: ${explainModelError(error).message}` }, { status: 502 })
   }
 }

@@ -216,4 +216,49 @@ describe('importFromVideo', () => {
       importFromVideo('https://www.tiktok.com/@a/video/1', d),
     ).rejects.toThrow(/no recipe could be found/i)
   })
+
+  it('goes on to the video, caption in hand, when the caption has no method', async () => {
+    const d = deps({
+      provider: fakeProvider({ extractRecipe: vi.fn(async () => ({ ...DRAFT, instructions: '' })) }),
+    })
+    const result = await importFromVideo('https://youtu.be/abc', d)
+    expect(result.method).toBe('video-model')
+    expect(vi.mocked(d.provider.extractRecipeFromVideo).mock.calls[0][1]).toBe(RECIPE_CAPTION)
+  })
+
+  it('keeps half a recipe from the caption when the video fails', async () => {
+    const d = deps({
+      provider: fakeProvider({ extractRecipe: vi.fn(async () => ({ ...DRAFT, instructions: '' })) }),
+    })
+    const result = await importFromVideo('https://www.tiktok.com/@a/video/1', d)
+    expect(result.method).toBe('video-caption')
+    expect(result.draft.ingredients).toHaveLength(1)
+  })
+
+  it('names an untitled recipe after the post', async () => {
+    const d = deps({
+      metadata: { title: 'Crispy tofu #dinner #easy', caption: RECIPE_CAPTION, author: null },
+      provider: fakeProvider({ extractRecipe: vi.fn(async () => ({ ...DRAFT, title: '' })) }),
+    })
+    expect((await importFromVideo('https://youtu.be/abc', d)).draft.title).toBe('Crispy tofu')
+  })
+
+  it('says so when the model itself is the trouble', async () => {
+    const busy = Object.assign(new Error('{"error":{"code":503}}'), { status: 503 })
+    const fail = vi.fn(async () => { throw busy })
+    const d = deps({ provider: fakeProvider({ extractRecipe: fail, extractRecipeFromVideo: fail }) })
+    await expect(importFromVideo('https://youtu.be/abc', d)).rejects.toThrow(
+      'The AI model is overloaded right now. Try again in a few minutes.',
+    )
+  })
+
+  it('explains both halves of a failure and what to do instead', async () => {
+    const d = deps({
+      metadata: { title: null, caption: '', author: null },
+      download: { ok: false, reason: 'private' },
+    })
+    await expect(importFromVideo('https://www.tiktok.com/@a/video/1', d)).rejects.toThrow(
+      'No caption could be read from that post, and the video is private or only shown to people who are logged in. You can paste the recipe’s text here instead, or type it out.',
+    )
+  })
 })

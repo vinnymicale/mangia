@@ -1,14 +1,12 @@
 import { db } from './client'
 import { categorize } from './categories'
+import { normalizeIngredientName } from '@/lib/names'
 import type { PrismaClient } from '@/generated/prisma/client'
 
 /** The subset of the client shared by `db` and an interactive transaction. */
 type Tx = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>
 
-/** Canonical form used for uniqueness: lowercased, whitespace-collapsed. */
-export function normalizeIngredientName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ')
-}
+export { normalizeIngredientName }
 
 export interface ResolvedIngredient {
   id: string
@@ -105,6 +103,15 @@ export async function findUnknownNames(names: string[]): Promise<string[]> {
     ...aliased.map((a) => a.alias),
   ])
   return normalized.filter((n) => !seen.has(n))
+}
+
+/** Every ingredient name with the other names it goes by, for the recipe form. */
+export async function listIngredientNames(): Promise<{ name: string; aliases: string[] }[]> {
+  const rows = await db.ingredient.findMany({
+    orderBy: { name: 'asc' },
+    select: { name: true, aliases: { select: { alias: true } } },
+  })
+  return rows.map((row) => ({ name: row.name, aliases: row.aliases.map((link) => link.alias) }))
 }
 
 /**

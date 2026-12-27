@@ -76,3 +76,20 @@ test('a favorite can be marked on its card and filtered to', async ({ page, requ
   await expect(page.getByRole('heading', { name: `Beef Bourguignon ${id}` })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: `Carbonara ${id}` })).toBeVisible()
 })
+
+test('narrows to recipes that have every chosen tag', async ({ page, request }) => {
+  const id = `multi-${Date.now()}`
+  for (const [title, tags] of [['Both', [`${id}-gf`, `${id}-df`]], ['Only gf', [`${id}-gf`]]] as const) {
+    await request.post('/api/recipes', { data: { title: `${title} ${id}`, instructions: '', ingredients: [], tags } })
+  }
+  await page.goto('/')
+  // One straight after the other: the second must add to the first.
+  await page.getByRole('button', { name: `${id}-gf` }).click()
+  await page.getByRole('button', { name: `${id}-df` }).click()
+  await expect(page.getByRole('heading', { name: `Only gf ${id}` })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: `Both ${id}` })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`tag=${id}-gf&tag=${id}-df`))
+
+  await page.getByRole('button', { name: `${id}-df` }).click()
+  await expect(page.getByRole('heading', { name: `Only gf ${id}` })).toBeVisible()
+})

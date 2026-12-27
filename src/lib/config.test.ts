@@ -73,7 +73,7 @@ describe('resolution order', () => {
   it('defaults the model per provider', async () => {
     const { setSetting } = await import('./db/settings')
     const { resolveConfig } = await import('./config')
-    expect((await resolveConfig()).llm.model).toBe('gemini-2.5-flash')
+    expect((await resolveConfig()).llm.model).toBe('gemini-4-hydrogen')
     await setSetting('llm.provider', 'openai-compatible')
     expect((await resolveConfig()).llm.model).toBe('gpt-4o-mini')
   })

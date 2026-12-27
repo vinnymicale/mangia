@@ -134,6 +134,17 @@ describe('deleteRecipe', () => {
 })
 
 describe('listRecipes', () => {
+  it.each(['recent', 'time'] as const)('keeps only recipes with every tag, sorted by %s', async (sort) => {
+    const { createRecipe, listRecipes } = await import('./recipes')
+    const base = { instructions: '', ingredients: [] }
+    const both = await createRecipe({ ...base, title: `Both ${sort}`, tags: [`gf-${sort}`, `df-${sort}`] })
+    await createRecipe({ ...base, title: `One ${sort}`, tags: [`gf-${sort}`] })
+
+    expect(await listRecipes({ sort, tags: [`gf-${sort}`] })).toHaveLength(2)
+    const found = await listRecipes({ sort, tags: [`gf-${sort}`, `df-${sort}`] })
+    expect(found.map((recipe) => recipe.id)).toEqual([both])
+  })
+
   it("sorts by total time when sort is 'time'", async () => {
     const { createRecipe, listRecipes } = await import('./recipes')
     // Inserted slowest-first so a createdAt fallback would invert the result.

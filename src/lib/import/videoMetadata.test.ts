@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fetchVideoMetadata } from './videoMetadata'
+import { fetchVideoMetadata as fetchMetadata, type VideoMetadataDeps } from './videoMetadata'
+import type { VideoPlatform } from './videoUrl'
+
+/** Without yt-dlp, unless a test supplies what it said. */
+const fetchVideoMetadata = (url: string, platform: VideoPlatform, deps: VideoMetadataDeps) =>
+  fetchMetadata(url, platform, { readPost: async () => null, ...deps })
 
 function page(description: string, title = 'A video'): string {
   return `<!doctype html><html><head>
@@ -91,5 +96,42 @@ describe('fetchVideoMetadata', () => {
     const meta = await fetchVideoMetadata('https://youtu.be/abc', 'youtube', { fetchText })
 
     expect(meta.caption).toBe('the caption')
+  })
+
+  const FULL = 'Creamy pasta. Ingredients:\n- 2 cups cream\n- 1 lb "good" pasta. ' + 'Stir it. '.repeat(40)
+
+  // YouTube cuts its description tag short, which used to lose the recipe.
+  it('takes the whole caption from yt-dlp over a cut-short tag', async () => {
+    const meta = await fetchVideoMetadata('https://youtu.be/abc', 'youtube', {
+      fetchText: async (url) => (url.includes('oembed') ? '{}' : page('Creamy pasta. Ingre...')),
+      readPost: async () => ({ title: 'Pasta', author: 'Cook', caption: FULL }),
+    })
+    expect(meta).toEqual({ title: 'Pasta', author: 'Cook', caption: FULL })
+  })
+
+  it('reads the whole caption out of the page when yt-dlp cannot', async () => {
+    const meta = await fetchVideoMetadata('https://youtu.be/abc', 'youtube', {
+      fetchText: async (url) =>
+        url.includes('oembed')
+          ? '{}'
+          : `${page('Creamy pasta. Ingre...')}<script>var x = {"shortDescription":${JSON.stringify(FULL)},"a":1}</script>`,
+    })
+    expect(meta.caption).toBe(FULL.trim())
+  })
+
+  it('unwraps the caption Instagram puts in quotes', async () => {
+    const meta = await fetchVideoMetadata('https://www.instagram.com/reel/x/', 'instagram', {
+      fetchText: async (url) =>
+        url.includes('oembed') ? '{}' : page('12 likes, 3 comments - cook on May 1, 2026: &quot;2 eggs, 1 cup flour&quot;. '),
+    })
+    expect(meta.caption).toBe('2 eggs, 1 cup flour')
+  })
+
+  it('does not take YouTube’s own blurb for a caption', async () => {
+    const meta = await fetchVideoMetadata('https://youtu.be/gone', 'youtube', {
+      fetchText: async (url) =>
+        url.includes('oembed') ? 'Not Found' : page('Enjoy the videos and music you love, upload original content.'),
+    })
+    expect(meta.caption).toBe('')
   })
 })

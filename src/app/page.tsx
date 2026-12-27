@@ -21,16 +21,18 @@ function toSort(raw: string | undefined): RecipeSort {
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ sort?: string; tag?: string; maxMinutes?: string; favorites?: string }>
+  searchParams: Promise<{ sort?: string; tag?: string | string[]; maxMinutes?: string; favorites?: string }>
 }) {
   const { sort, tag, maxMinutes, favorites } = await searchParams
-  const filtered = Boolean(tag || maxMinutes || favorites)
+  // One tag arrives as a string, several as an array.
+  const tags = [tag ?? []].flat().filter((name) => name !== '')
+  const filtered = Boolean(tags.length > 0 || maxMinutes || favorites)
   const parsedMax = Number.parseInt(maxMinutes ?? '', 10)
 
   const [recipes, tagRows, onList, tonight] = await Promise.all([
     listRecipes({
       sort: toSort(sort),
-      tag: tag && tag !== '' ? tag : undefined,
+      tags,
       maxMinutes: Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined,
       favorites: favorites === '1',
     }),
@@ -62,7 +64,7 @@ export default async function HomePage({
       </PageTitle>
       <BrowseControls tags={tagRows.map((row) => row.name)} />
       {recipes.length === 0 ? (
-        <p className="text-(--color-ink-2)">Nothing matches those filters.</p>
+        <p className="text-(--color-ink-2)">{tags.length > 1 ? 'No recipe has all of those tags.' : 'Nothing matches those filters.'}</p>
       ) : (
         <ul className="card-grid">
           {recipes.map((recipe) => (

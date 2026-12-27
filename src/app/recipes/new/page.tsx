@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { RecipeForm, EMPTY_RECIPE, type RecipeFormValue } from '@/components/RecipeForm'
 import { findLink } from '@/lib/import/pastedRecipe'
+import { classifyUrl } from '@/lib/import/videoUrl'
 import type { RecipeDraft } from '@/lib/llm/types'
 import { PhotoImportTab, toFormValue, type PhotoImportOutcome } from '@/components/PhotoImportTab'
 import { PageTitle, button, field } from '@/components/ui'
@@ -80,8 +81,8 @@ function VideoSource({ method }: { method: VideoMethod }) {
   return (
     <p className="rounded-lg bg-(--color-surface-2) px-4 py-3 text-sm text-(--color-ink-2)">
       {method === 'video-caption'
-        ? 'Read from the post’s caption. Steps the caption left out will be missing.'
-        : 'Read by watching the video. Amounts the cook never said aloud are estimates — check them.'}
+        ? 'Read from the post’s caption. Anything the caption left out will be missing.'
+        : 'Read from the video and its caption. Amounts the cook never said aloud are estimates — check them.'}
     </p>
   )
 }
@@ -174,6 +175,11 @@ export default function NewRecipePage() {
             className="mt-4 rounded-lg bg-(--color-alert-soft) px-4 py-3 text-sm text-(--color-alert)"
           >
             {error}
+          </p>
+        )}
+        {busy && link !== null && classifyUrl(link).kind === 'video' && (
+          <p role="status" className="mt-4 text-sm text-(--color-ink-2)">
+            Reading the caption, then the video if it’s needed. This can take a minute or two.
           </p>
         )}
         <div className="mt-5 flex flex-wrap items-center gap-3">

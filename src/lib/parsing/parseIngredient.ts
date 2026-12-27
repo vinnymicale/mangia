@@ -28,7 +28,7 @@ function extractParenthetical(line: string): {
 }
 
 /** Consumes a leading quantity token (number, fraction, mixed, or range). */
-function takeQuantity(text: string): { quantity: number | null; rest: string } {
+export function takeQuantity(text: string): { quantity: number | null; rest: string } {
   const match = text.match(
     /^((?:\d+(?:\.\d+)?|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])(?:\s*(?:[-–—]|to)\s*(?:\d+(?:\.\d+)?|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]))?(?:\s+\d+\/\d+|\s*\d+\/\d+|\s*[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?|\d+\/\d+)\s+/,
   )
@@ -39,7 +39,7 @@ function takeQuantity(text: string): { quantity: number | null; rest: string } {
 }
 
 /** Consumes a leading unit token when the next word is a known unit. */
-function takeUnit(text: string): { unit: string | null; rest: string } {
+export function takeUnit(text: string): { unit: string | null; rest: string } {
   const match = text.match(/^(\S+)\s+(.*)$/)
   if (!match) return { unit: null, rest: text }
   const unit = normalizeUnit(match[1])

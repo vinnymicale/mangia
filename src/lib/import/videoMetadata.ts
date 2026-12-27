@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio'
 import { guardedFetch } from './fetchGuard'
+import { readPostText, type PostText } from './videoDownload'
 import type { VideoPlatform } from './videoUrl'
 
 export interface VideoMetadata {
@@ -10,9 +11,8 @@ export interface VideoMetadata {
 
 export interface VideoMetadataDeps {
   fetchText?: (url: string) => Promise<string>
+  readPost?: (url: string) => Promise<PostText | null>
 }
-
-const EMPTY: VideoMetadata = { title: null, caption: '', author: null }
 
 /**
  * The public oEmbed endpoints. None needs a key, and all three return the
@@ -50,13 +50,40 @@ function readOpenGraph(html: string): { title: string | null; description: strin
   }
 }
 
+/** What YouTube's page describes itself as when the video is missing or private. */
+const YOUTUBE_STOCK_TEXT = /^Enjoy the videos and music you love/
+
+/**
+ * The caption in the data a page carries for its own scripts. YouTube cuts its
+ * description tag at about 160 characters and TikTok's leaves the caption out,
+ * so the tag alone loses a recipe that was posted in full.
+ */
+function readEmbeddedCaption(html: string, platform: VideoPlatform): string {
+  const key = { youtube: 'shortDescription', tiktok: 'desc', instagram: null }[platform]
+  if (key === null) return ''
+  const found = new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*")`).exec(html)
+  if (!found) return ''
+  try {
+    return (JSON.parse(found[1]) as string).trim()
+  } catch {
+    return ''
+  }
+}
+
+/** Instagram wraps the caption: `12 likes, 3 comments - cook on May 1, 2026: "…"`. */
+function unwrapInstagram(description: string): string {
+  const found = /^[^"“]{0,200}:\s*["“]([\s\S]*)["”]\.?\s*$/.exec(description)
+  return found && /likes?|comments?/i.test(description.slice(0, 200)) ? found[1].trim() : description
+}
+
 /**
  * Gathers whatever text a platform publishes alongside a video.
  *
- * Two sources, because neither is reliable alone: oEmbed gives a clean title
- * and author but usually not the body, while the page's OpenGraph description
- * carries the caption. On Instagram the oEmbed title IS the caption, so it is
- * kept as a fallback for the caption too.
+ * Several sources, because none is reliable alone: yt-dlp reads the caption in
+ * full but can be refused or missing, the page may carry it whole or cut short,
+ * and oEmbed gives a clean title and author. The longest caption wins, since the
+ * ways these go wrong all lose text. On Instagram and TikTok the oEmbed title IS
+ * the caption, so it stands in when nothing else has one.
  *
  * Never throws. Every failure here is ordinary -- a rate limit, a login wall,
  * a changed endpoint -- and the ladder above responds by escalating to the
@@ -68,10 +95,12 @@ export async function fetchVideoMetadata(
   deps: VideoMetadataDeps = {},
 ): Promise<VideoMetadata> {
   const fetchText = deps.fetchText ?? defaultFetchText
+  const readPost = deps.readPost ?? readPostText
 
-  const [oembed, pageHtml] = await Promise.all([
+  const [oembed, pageHtml, post] = await Promise.all([
     fetchText(oembedUrl(url, platform)).catch(() => null),
     fetchText(url).catch(() => null),
+    readPost(url).catch(() => null),
   ])
 
   let oembedTitle: string | null = null
@@ -87,10 +116,20 @@ export async function fetchVideoMetadata(
   }
 
   const og = pageHtml === null ? { title: null, description: '' } : readOpenGraph(pageHtml)
+  const described =
+    platform === 'instagram' ? unwrapInstagram(og.description.trim()) : og.description.trim()
 
-  const caption = og.description.trim() || (oembedTitle ?? '').trim()
-  const title = oembedTitle ?? og.title
+  const longest = [
+    post?.caption ?? '',
+    pageHtml === null ? '' : readEmbeddedCaption(pageHtml, platform),
+    described,
+  ]
+    .filter((text) => !YOUTUBE_STOCK_TEXT.test(text))
+    .reduce((best, text) => (text.length > best.length ? text : best), '')
 
-  if (title === null && caption === '' && author === null) return EMPTY
-  return { title, caption, author }
+  return {
+    title: oembedTitle ?? post?.title ?? og.title,
+    caption: longest || (oembedTitle ?? '').trim(),
+    author: author ?? post?.author ?? null,
+  }
 }

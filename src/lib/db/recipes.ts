@@ -174,7 +174,8 @@ export type RecipeSort = 'recent' | 'title' | 'time' | 'cooked'
 
 export async function listRecipes(opts: {
   sort?: RecipeSort
-  tag?: string
+  /** A recipe has to carry every one of these. */
+  tags?: string[]
   maxMinutes?: number
   favorites?: boolean
 } = {}) {
@@ -196,7 +197,7 @@ export async function listRecipes(opts: {
 
   return db.recipe.findMany({
     where: {
-      ...(opts.tag ? { tags: { some: { tag: { name: opts.tag } } } } : {}),
+      AND: (opts.tags ?? []).map((name) => ({ tags: { some: { tag: { name } } } })),
       ...(opts.favorites ? { favorite: true } : {}),
     },
     orderBy,
@@ -229,19 +230,20 @@ export async function listPickableRecipes() {
 
 async function listByTotalTime(opts: {
   sort?: RecipeSort
-  tag?: string
+  /** A recipe has to carry every one of these. */
+  tags?: string[]
   maxMinutes?: number
   favorites?: boolean
 }) {
   const conditions: string[] = []
   const params: unknown[] = []
 
-  if (opts.tag !== undefined) {
+  for (const tag of opts.tags ?? []) {
     conditions.push(
       `EXISTS (SELECT 1 FROM RecipeTag rt JOIN Tag t ON t.id = rt.tagId
                WHERE rt.recipeId = r.id AND t.name = ?)`,
     )
-    params.push(opts.tag)
+    params.push(tag)
   }
   if (opts.maxMinutes !== undefined) {
     conditions.push('(COALESCE(r.prepMinutes, 0) + COALESCE(r.cookMinutes, 0)) <= ?')

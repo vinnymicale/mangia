@@ -52,7 +52,7 @@ describe('POST /api/settings/test', () => {
 
     const response = await (await import('./route')).POST(post({ target: 'llm' }))
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: false, detail: 'API key not valid.' })
+    expect(await response.json()).toEqual({ ok: false, detail: 'The AI service didn’t accept your API key. Check it under Settings.' })
   })
 
   it('says so plainly when no drive key is configured', async () => {

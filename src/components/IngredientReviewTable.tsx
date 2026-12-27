@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { Trash2, Plus, Sparkles, AlertTriangle } from 'lucide-react'
 import { parseQuantity } from '@/lib/parsing/fractions'
 import { isLowConfidence, type ParsedIngredient } from '@/lib/parsing/types'
@@ -20,6 +21,37 @@ const CELL = cn(
   'hover:border-(--color-border-hi) focus:border-(--color-accent) focus:outline-none',
 )
 
+/**
+ * The quantity as typed. "1/2" and "1." have to stay on screen as written while
+ * the row holds a number, so the text is its own state and gives way only when
+ * the number is changed from outside, as the AI clean-up does.
+ */
+function QuantityInput({ value, onChange, ...rest }: {
+  value: number | null
+  onChange: (next: number | null) => void
+  'aria-label': string
+}) {
+  const [text, setText] = useState(() => formatQuantity(value))
+  const [known, setKnown] = useState(value)
+  if (known !== value) {
+    setKnown(value)
+    if (parseQuantity(text) !== value) setText(formatQuantity(value))
+  }
+
+  return (
+    <input
+      {...rest}
+      className={CELL}
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value)
+        // An empty field means "unspecified", never zero.
+        onChange(parseQuantity(event.target.value))
+      }}
+    />
+  )
+}
+
 export function IngredientReviewTable({
   value,
   onChange,
@@ -28,11 +60,20 @@ export function IngredientReviewTable({
 }: IngredientReviewTableProps) {
   const lowIndexes = value.flatMap((row, i) => (isLowConfidence(row) ? [i] : []))
 
+  // Rows are told apart by an id of their own. Keyed by position, deleting one
+  // handed its fields to the row below it.
+  const [ids, setIds] = useState(() => value.map((_, i) => i))
+  if (ids.length !== value.length) {
+    const next = Math.max(-1, ...ids) + 1
+    setIds(value.map((_, i) => ids[i] ?? next + i))
+  }
+
   function update(index: number, patch: Partial<ParsedIngredient>) {
     onChange(value.map((row, i) => (i === index ? { ...row, ...patch } : row)))
   }
 
   function remove(index: number) {
+    setIds(ids.filter((_, i) => i !== index))
     onChange(value.filter((_, i) => i !== index))
   }
 
@@ -70,7 +111,7 @@ export function IngredientReviewTable({
             const needsReview = isLowConfidence(row)
             return (
               <tr
-                key={index}
+                key={ids[index]}
                 aria-label={needsReview ? 'Needs review' : undefined}
                 className={cn(needsReview && 'bg-(--color-alert-soft)')}
               >
@@ -84,26 +125,19 @@ export function IngredientReviewTable({
                       : 'border-l-transparent',
                   )}
                 >
-                  <input
+                  <QuantityInput
                     aria-label={`Quantity for line ${index + 1}`}
-                    className={CELL}
-                    defaultValue={formatQuantity(row.quantity)}
-                    onChange={(event) => {
-                      const raw = event.target.value.trim()
-                      // An empty field means "unspecified", never zero.
-                      update(index, {
-                        quantity: raw === '' ? null : parseQuantity(raw),
-                      })
-                    }}
+                    value={row.quantity}
+                    onChange={(quantity) => update(index, { quantity })}
                   />
                 </td>
                 <td className="w-28 px-2 py-2 align-top">
                   <input
                     aria-label={`Unit for line ${index + 1}`}
                     className={CELL}
-                    defaultValue={row.unit ?? ''}
+                    value={row.unit ?? ''}
                     onChange={(event) =>
-                      update(index, { unit: event.target.value.trim() || null })
+                      update(index, { unit: event.target.value || null })
                     }
                   />
                 </td>
@@ -111,7 +145,7 @@ export function IngredientReviewTable({
                   <input
                     aria-label={`Ingredient for line ${index + 1}`}
                     className={CELL}
-                    defaultValue={row.ingredient}
+                    value={row.ingredient}
                     onChange={(event) =>
                       update(index, { ingredient: event.target.value })
                     }
@@ -129,9 +163,9 @@ export function IngredientReviewTable({
                   <input
                     aria-label={`Note for line ${index + 1}`}
                     className={CELL}
-                    defaultValue={row.note ?? ''}
+                    value={row.note ?? ''}
                     onChange={(event) =>
-                      update(index, { note: event.target.value.trim() || null })
+                      update(index, { note: event.target.value || null })
                     }
                   />
                 </td>

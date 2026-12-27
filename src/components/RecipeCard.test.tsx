@@ -23,4 +23,12 @@ describe('RecipeCard', () => {
     expect(screen.getByText('3 of 5 ingredients')).toBeInTheDocument()
     expect(screen.queryByText('—')).not.toBeInTheDocument()
   })
+
+  it('shows every tag', () => {
+    const tags = ['tacos', 'gluten-free', 'dairy-free', 'high-fiber'].map((name) => ({ tag: { id: name, name } }))
+    render(<RecipeCard id="r1" title="Tacos" prepMinutes={10} cookMinutes={5} tags={tags} />)
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'tacos', 'gluten-free', 'dairy-free', 'high-fiber',
+    ])
+  })
 })
