@@ -13,6 +13,9 @@ export interface UnknownIngredientPromptProps {
   /** The library ingredients each unknown name was matched to. */
   matches: Record<string, string[]>
   onChange: (name: string, next: string[]) => void
+  /** Whether a name matched to several means any one of them, not all. */
+  isChoice: (name: string) => boolean
+  onChoice: (name: string, choice: boolean) => void
 }
 
 /**
@@ -25,6 +28,8 @@ export function UnknownIngredientPrompt({
   library,
   matches,
   onChange,
+  isChoice,
+  onChoice,
 }: UnknownIngredientPromptProps) {
   if (unknown.length === 0) return null
 
@@ -33,7 +38,8 @@ export function UnknownIngredientPrompt({
       <h2 className="text-lg font-bold">New to your library</h2>
       <p className="mt-1.5 max-w-prose text-sm text-(--color-ink-2)">
         These will be added as new ingredients. If you already have one under another name, match
-        it. A line that is really two things, like “salt &amp; pepper”, can match both.
+        it. A line can match several, whether it needs them all, like “salt &amp; pepper”, or just
+        one, like “potatoes or sweet potatoes”.
       </p>
       <ul className="mt-4 space-y-3">
         {unknown.map((name) => (
@@ -43,6 +49,8 @@ export function UnknownIngredientPrompt({
             library={library}
             matched={matches[name] ?? []}
             onChange={(next) => onChange(name, next)}
+            choice={isChoice(name)}
+            onChoice={(choice) => onChoice(name, choice)}
           />
         ))}
       </ul>
@@ -50,11 +58,13 @@ export function UnknownIngredientPrompt({
   )
 }
 
-function UnknownRow({ name, library, matched, onChange }: {
+function UnknownRow({ name, library, matched, onChange, choice, onChoice }: {
   name: string
   library: PickerOption[]
   matched: string[]
   onChange: (next: string[]) => void
+  choice: boolean
+  onChoice: (choice: boolean) => void
 }) {
   // Likely matches first, so a near-duplicate is seen without searching for it.
   const options = useMemo(() => {
@@ -75,9 +85,24 @@ function UnknownRow({ name, library, matched, onChange }: {
           markNew
         />
         {matched.length > 1 && (
-          <p className="mt-1 text-xs text-(--color-ink-2)">
-            Saved as {matched.length} lines, each with the same amount and note.
-          </p>
+          <fieldset className="mt-2 text-sm">
+            <legend className="sr-only">What {name} needs</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              <label className="flex items-center gap-2 py-1">
+                <input type="radio" checked={!choice} onChange={() => onChoice(false)} />
+                All of these
+              </label>
+              <label className="flex items-center gap-2 py-1">
+                <input type="radio" checked={choice} onChange={() => onChoice(true)} />
+                Any one of these
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-(--color-ink-2)">
+              {choice
+                ? `Saved as one line: ${matched[0]}, or ${matched.slice(1).join(' or ')}. Your shopping list uses ${matched[0]}.`
+                : `Saved as ${matched.length} lines, each with the same amount and note.`}
+            </p>
+          </fieldset>
         )}
       </div>
     </li>

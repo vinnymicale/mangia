@@ -32,3 +32,19 @@ export function nameSimilarity(name: string, candidate: string): number {
   if (words.length === 0) return 0
   return words.filter((word) => said.has(word)).length / words.length
 }
+
+/** Whether a line offers a choice: "spuds or sweet potato", or a note of "or ghee". */
+export function offersChoice(ingredient: string, note: string | null): boolean {
+  return /\S\s+or\s+\S/i.test(ingredient) || /^\W*or\s/i.test(note ?? '')
+}
+
+/**
+ * The note for a line that can be made with something else instead: "or sweet
+ * potatoes, diced". A note already naming one of them says it only once.
+ */
+export function noteAlternatives(note: string | null, others: string[]): string {
+  const said = /^\W*or\s+([^,;(]+)[,;]?\s*/i.exec(note ?? '')
+  const repeated = said !== null && others.some((other) => nameSimilarity(said[1], other) === 1)
+  const rest = (repeated ? note!.slice(said[0].length) : (note ?? '')).trim()
+  return [`or ${others.join(' or ')}`, rest].filter(Boolean).join(', ')
+}

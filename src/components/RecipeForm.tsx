@@ -6,7 +6,7 @@ import { IngredientReviewTable } from './IngredientReviewTable'
 import { TokenPicker, type PickerOption } from './TokenPicker'
 import { UnknownIngredientPrompt } from './UnknownIngredientPrompt'
 import { button, field, label as labelClass } from '@/components/ui'
-import { looseKey, normalizeIngredientName } from '@/lib/names'
+import { looseKey, normalizeIngredientName, noteAlternatives, offersChoice } from '@/lib/names'
 import { cn } from '@/lib/utils'
 import type { ParsedIngredient } from '@/lib/parsing/types'
 import type { NutritionOverride } from '@/lib/db/nutrition'
@@ -103,6 +103,8 @@ export function RecipeForm({
   /** Read on the first save attempt; null until then, which hides the prompt. */
   const [library, setLibrary] = useState<PickerOption[] | null>(null)
   const [matches, setMatches] = useState<Record<string, string[]>>({})
+  /** Whether several matches are a choice of one; unset, the line's wording decides. */
+  const [choices, setChoices] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [nutrition, setNutrition] = useState(() => toDraft(initial.nutritionOverride ?? null))
@@ -114,6 +116,16 @@ export function RecipeForm({
     () => (library === null ? [] : unknownNames(value.ingredients, library)),
     [library, value.ingredients],
   )
+
+  function isChoice(name: string): boolean {
+    return (
+      choices[name] ??
+      value.ingredients.some(
+        (row) =>
+          normalizeIngredientName(row.ingredient) === name && offersChoice(row.ingredient, row.note),
+      )
+    )
+  }
 
   useEffect(() => {
     let stale = false
@@ -198,15 +210,20 @@ export function RecipeForm({
       }
 
       // One match is another name for the same thing, and is remembered. Several
-      // mean the line was several ingredients, so it becomes a line for each.
+      // are either a choice, kept as one line that names the others in its note,
+      // or several ingredients, which become a line each.
       const matchesFor = (name: string) => (unknown.includes(name) ? (matches[name] ?? []) : [])
       const aliases = unknown.flatMap((name) => {
         const [canonical, ...more] = matchesFor(name)
         return canonical && more.length === 0 ? [{ alias: name, canonical }] : []
       })
       const ingredients = rows.flatMap((row) => {
-        const matched = matchesFor(normalizeIngredientName(row.ingredient))
-        return matched.length > 1 ? matched.map((ingredient) => ({ ...row, ingredient })) : [row]
+        const name = normalizeIngredientName(row.ingredient)
+        const matched = matchesFor(name)
+        if (matched.length < 2) return [row]
+        if (!isChoice(name)) return matched.map((ingredient) => ({ ...row, ingredient }))
+        const [ingredient, ...others] = matched
+        return [{ ...row, ingredient, note: noteAlternatives(row.note, others) }]
       })
 
       const response = await fetch(
@@ -381,6 +398,8 @@ export function RecipeForm({
         library={library ?? []}
         matches={matches}
         onChange={(name, next) => setMatches((current) => ({ ...current, [name]: next }))}
+        isChoice={isChoice}
+        onChoice={(name, choice) => setChoices((current) => ({ ...current, [name]: choice }))}
       />
 
       {error && (

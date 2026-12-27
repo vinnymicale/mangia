@@ -142,6 +142,34 @@ describe('RecipeForm new ingredients', () => {
     expect(savedBody().aliases).toEqual([])
   })
 
+  it('keeps a choice of ingredients as one line', async () => {
+    const prompt = await open([
+      line('margarine', { quantity: 2, unit: 'tablespoon', note: 'or butter, melted' }),
+    ])
+    const box = prompt.getByRole('combobox')
+    await userEvent.type(box, 'onion{Enter}')
+    await userEvent.type(box, 'butter{Enter}')
+    // The line says "or", so that is where it starts.
+    expect(prompt.getByRole('radio', { name: 'Any one of these' })).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm and save' }))
+    expect(savedBody().ingredients).toMatchObject([
+      { ingredient: 'onion', quantity: 2, unit: 'tablespoon', note: 'or butter, melted' },
+    ])
+    expect(savedBody().ingredients).toHaveLength(1)
+    expect(savedBody().aliases).toEqual([])
+  })
+
+  it('lets the cook say a line is a choice', async () => {
+    const prompt = await open([line('salt & pepper')])
+    const box = prompt.getByRole('combobox')
+    await userEvent.type(box, 'salt{Enter}')
+    await userEvent.type(box, 'pepper{Enter}')
+    expect(prompt.getByRole('radio', { name: 'All of these' })).toBeChecked()
+    await userEvent.click(prompt.getByRole('radio', { name: 'Any one of these' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm and save' }))
+    expect(savedBody().ingredients).toMatchObject([{ ingredient: 'salt', note: 'or black pepper' }])
+  })
+
   it('remembers a single match as another name', async () => {
     const prompt = await open([line('Yellow Onions')])
     await userEvent.click(prompt.getByRole('combobox'))
