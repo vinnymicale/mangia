@@ -96,7 +96,7 @@ const NEXT_STEP = 'You can paste the recipe’s text here instead, or type it ou
  * its amounts are not lost by looking further.
  *
  * YouTube goes to the model as a URL -- Gemini fetches it itself -- while
- * Instagram and TikTok have to be pulled down with yt-dlp and sent as bytes.
+ * the other platforms' have to be pulled down with yt-dlp and sent as bytes.
  */
 export async function importFromVideo(
   url: string,

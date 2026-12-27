@@ -41,6 +41,19 @@ describe('classifyUrl', () => {
     expect(classifyUrl(url)).toEqual({ kind: 'video', platform: 'tiktok', id })
   })
 
+  it.each([
+    ['https://www.facebook.com/reel/1121302300758246', '1121302300758246'],
+    ['https://m.facebook.com/reel/1121302300758246/?s=yWDuG2', '1121302300758246'],
+    ['https://www.facebook.com/watch/?v=1121302300758246', '1121302300758246'],
+    ['https://www.facebook.com/chef/videos/1121302300758246/', '1121302300758246'],
+    ['https://www.facebook.com/chef/videos/corn-bowls/1121302300758246/', '1121302300758246'],
+    ['https://www.facebook.com/share/r/1AbCdEfGhI/', '1AbCdEfGhI'],
+    ['https://www.facebook.com/share/v/1AbCdEfGhI/', '1AbCdEfGhI'],
+    ['https://fb.watch/aBcDeFgHiJ/', 'aBcDeFgHiJ'],
+  ])('reads a facebook id out of %s', (url, id) => {
+    expect(classifyUrl(url)).toEqual({ kind: 'video', platform: 'facebook', id })
+  })
+
   // The article path is the default, so a misclassification here would break
   // importing from ordinary recipe sites -- the feature that already works.
   it.each([
@@ -52,6 +65,8 @@ describe('classifyUrl', () => {
     'https://www.youtube.com/@somechannel',
     // Instagram, but a profile rather than a post.
     'https://www.instagram.com/somechef/',
+    'https://www.facebook.com/somechef',
+    'https://www.facebook.com/somechef/posts/123',
   ])('treats %s as an article', (url) => {
     expect(classifyUrl(url)).toEqual({ kind: 'article' })
   })

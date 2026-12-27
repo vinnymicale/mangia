@@ -15,10 +15,10 @@ export interface VideoMetadataDeps {
 }
 
 /**
- * The public oEmbed endpoints. None needs a key, and all three return the
+ * The public oEmbed endpoints. None needs a key, and they return the
  * caption or title without an authenticated session.
  */
-function oembedUrl(url: string, platform: VideoPlatform): string {
+function oembedUrl(url: string, platform: VideoPlatform): string | null {
   const target = encodeURIComponent(url)
   switch (platform) {
     case 'youtube':
@@ -27,6 +27,9 @@ function oembedUrl(url: string, platform: VideoPlatform): string {
       return `https://www.instagram.com/api/v1/oembed/?url=${target}`
     case 'tiktok':
       return `https://www.tiktok.com/oembed?url=${target}`
+    // Facebook's needs an access token.
+    case 'facebook':
+      return null
   }
 }
 
@@ -59,7 +62,7 @@ const YOUTUBE_STOCK_TEXT = /^Enjoy the videos and music you love/
  * so the tag alone loses a recipe that was posted in full.
  */
 function readEmbeddedCaption(html: string, platform: VideoPlatform): string {
-  const key = { youtube: 'shortDescription', tiktok: 'desc', instagram: null }[platform]
+  const key = { youtube: 'shortDescription', tiktok: 'desc', instagram: null, facebook: null }[platform]
   if (key === null) return ''
   const found = new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*")`).exec(html)
   if (!found) return ''
@@ -97,8 +100,9 @@ export async function fetchVideoMetadata(
   const fetchText = deps.fetchText ?? defaultFetchText
   const readPost = deps.readPost ?? readPostText
 
+  const oembedAt = oembedUrl(url, platform)
   const [oembed, pageHtml, post] = await Promise.all([
-    fetchText(oembedUrl(url, platform)).catch(() => null),
+    oembedAt === null ? null : fetchText(oembedAt).catch(() => null),
     fetchText(url).catch(() => null),
     readPost(url).catch(() => null),
   ])
@@ -128,7 +132,11 @@ export async function fetchVideoMetadata(
     .reduce((best, text) => (text.length > best.length ? text : best), '')
 
   return {
-    title: oembedTitle ?? post?.title ?? og.title,
+    title:
+      platform === 'facebook' && longest !== ''
+        ? // Its own title opens with "2M views · 74K reactions".
+          longest.split('\n')[0]
+        : (oembedTitle ?? post?.title ?? og.title),
     caption: longest || (oembedTitle ?? '').trim(),
     author: author ?? post?.author ?? null,
   }

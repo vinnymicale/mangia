@@ -1,4 +1,4 @@
-export type VideoPlatform = 'youtube' | 'instagram' | 'tiktok'
+export type VideoPlatform = 'youtube' | 'instagram' | 'tiktok' | 'facebook'
 
 export type UrlKind =
   | { kind: 'article' }
@@ -48,6 +48,19 @@ function tiktokId(url: URL): string | null {
   return match ? match[1] : null
 }
 
+function facebookId(url: URL): string | null {
+  // fb.watch and /share/ links carry a redirect token, like TikTok's short ones.
+  if (hostIs(url.hostname, 'fb.watch')) return url.pathname.slice(1).split('/')[0] || null
+  const path = url.pathname
+  if (/^\/watch\/?$/.test(path)) return url.searchParams.get('v')
+  const match =
+    /^\/reels?\/(\d+)/.exec(path) ??
+    /^\/share\/[rv]\/([^/]+)/.exec(path) ??
+    // A page's video, with or without its title in the middle.
+    /^\/[^/]+\/videos\/(?:[^/]+\/)?(\d+)\/?$/.exec(path)
+  return match ? match[1] : null
+}
+
 /**
  * Decides whether a URL points at a video we can read or at an ordinary page.
  *
@@ -78,6 +91,11 @@ export function classifyUrl(url: string): UrlKind {
   if (hostIs(host, 'tiktok.com')) {
     const id = tiktokId(parsed)
     return id ? { kind: 'video', platform: 'tiktok', id } : ARTICLE
+  }
+
+  if (hostIs(host, 'facebook.com') || hostIs(host, 'fb.watch')) {
+    const id = facebookId(parsed)
+    return id ? { kind: 'video', platform: 'facebook', id } : ARTICLE
   }
 
   return ARTICLE

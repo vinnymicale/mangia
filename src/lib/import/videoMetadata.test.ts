@@ -134,4 +134,15 @@ describe('fetchVideoMetadata', () => {
     })
     expect(meta.caption).toBe('')
   })
+
+  it('titles a Facebook reel by its caption, not its view count', async () => {
+    const fetchText = vi.fn(async () => page('Corn bowls Serves...', '2M views · 74K reactions | Corn bowls'))
+    const meta = await fetchVideoMetadata('https://www.facebook.com/reel/1', 'facebook', {
+      fetchText,
+      readPost: async () => ({ title: '2M views', author: 'Noa', caption: 'Corn bowls\nServes 4\n2 cups corn' }),
+    })
+    expect(meta).toEqual({ title: 'Corn bowls', author: 'Noa', caption: 'Corn bowls\nServes 4\n2 cups corn' })
+    // It has no open oEmbed endpoint, so only the page is asked for.
+    expect(fetchText).toHaveBeenCalledOnce()
+  })
 })

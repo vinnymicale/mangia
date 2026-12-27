@@ -158,7 +158,7 @@ npm run db:studio   # browse the database
 **Add Recipe** has one box, which takes either of these:
 
 - **A link.** JSON-LD is tried first; the model is a fallback. YouTube,
-  Instagram and TikTok links are read as videos instead — see below.
+  Instagram, TikTok and Facebook video links are read as videos instead — see below.
 - **A recipe.** The title, times, ingredients and method are told apart on the
   server with no model call, with or without headings. Only the ingredients
   works too. Lines the parser is unsure of are flagged amber; one button sends
@@ -194,10 +194,10 @@ The first photo read in a fresh container downloads its language data
 
 ### From a video
 
-A YouTube, Instagram or TikTok link goes down a short ladder. The caption is
+A YouTube, Instagram, TikTok or Facebook video link goes down a short ladder. The caption is
 tried first: if it is long enough and names amounts, it is parsed like any
 pasted recipe and the video is never touched. Otherwise the video itself goes
-to the model — YouTube by URL, Instagram and TikTok downloaded with `yt-dlp`
+to the model — YouTube by URL, the others downloaded with `yt-dlp`
 and sent as bytes. The form says which rung produced the draft.
 
 Reading the video needs Gemini; the `openai-compatible` provider only gets the

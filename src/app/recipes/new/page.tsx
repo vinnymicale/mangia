@@ -166,7 +166,7 @@ export default function NewRecipePage() {
           onChange={(event) => setText(event.target.value)}
         />
         <p className="mt-2.5 text-[13px] leading-[1.55] text-(--color-ink-2)">
-          Links to YouTube, Instagram and TikTok work too. A pasted recipe is sorted out on your own
+          Links to YouTube, Instagram, TikTok and Facebook videos work too. A pasted recipe is sorted out on your own
           server, without AI.
         </p>
         {error && (
