@@ -253,6 +253,11 @@ lifts the limit.
   of ricotta, to see what uses it up. Staples never count as missing.
 - **Plan** — the weeks ahead: drop recipes and meals onto days. A recipe's name
   opens it for the servings planned.
+  **Past weeks** finds an earlier week by recipe, name or favorite and copies its
+  recipes, with or without the days they were on. Under each person's day is an
+  estimate of its calories and macros, counting each meal as one serving and
+  naming anything it could not count. **Quick adds** are things without a recipe,
+  like a protein shake, kept beside every week.
 - **List** — the one shopping list, kept going from week to week. Type things
   in, use **Add to list** on any recipe or its card, or fill it from a week's
   plan. Ingredients merge across recipes, and staples are left off. Checked

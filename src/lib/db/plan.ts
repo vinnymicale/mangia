@@ -1,6 +1,8 @@
 import { db } from './client'
-import { calendarDay, slotKey, startOfDayUtc, startOfWeek, weekStartsBetween } from '@/lib/plan/dates'
+import { calendarDay, laneKey, slotKey, startOfDayUtc, startOfWeek, weekStartsBetween } from '@/lib/plan/dates'
 import type { ImportItem } from '@/lib/hungryroot/parse'
+import { sumLane, type LaneMacros, type SlotMacros } from '@/lib/plan/macros'
+import { quickAddMacros, recipeMacros } from './planMacros'
 
 // Re-exported so the callers that already reach for it here keep working.
 export { slotKey }
@@ -37,7 +39,15 @@ export interface PlanWeek {
   weekStart: Date
   pool: PoolItem[]
   slots: Record<string, SlotEntry[]>
+  /** What each lane of each day comes to, by laneKey. Empty lanes have none. */
+  macros: Record<string, LaneMacros>
+  favorite: boolean
+  /** What the cook called this week, if anything. */
+  name: string | null
 }
+
+/** Stand-ins for quick adds are not entries of the week's list. */
+export const NOT_QUICK = { kind: { not: 'quick' } }
 
 const DAY_MS = 86_400_000
 
@@ -70,13 +80,15 @@ type Titles = Map<string, string>
  * from the household, not chosen for the recipe.
  */
 export function recipeHrefOf(
-  item: { recipeId: string | null; name: string; servings: number | null },
+  item: { recipeId: string | null; name: string; servings: number | null; kind?: string },
   idByTitle: Titles = new Map(),
 ): string | null {
   if (item.recipeId !== null) {
     const query = item.servings === null ? '' : `?servings=${item.servings}`
     return `/recipes/${item.recipeId}${query}`
   }
+  // A quick add is what it says it is, whatever a recipe happens to be called.
+  if (item.kind === 'quick') return null
   const id = idByTitle.get(titleKey(item.name))
   return id === undefined ? null : `/recipes/${id}`
 }
@@ -112,7 +124,7 @@ function toSlotEntry(slot: SlotRow, titles?: Titles): SlotEntry {
   return {
     id: slot.id,
     itemId: slot.itemId,
-    name: slot.item.recipe?.title ?? slot.item.name,
+    name: slot.item.recipe?.title ?? slot.item.quickAdd?.name ?? slot.item.name,
     kind: slot.item.kind,
     memberId: slot.memberId,
     sortOrder: slot.sortOrder,
@@ -131,8 +143,14 @@ type SlotRow = {
     recipeId: string | null
     servings: number | null
     recipe: { title: string } | null
+    quickAdd: { name: string } | null
   }
 }
+
+/** What a slot needs to know about its item. */
+const SLOT_INCLUDE = {
+  item: { include: { recipe: { select: { title: true } }, quickAdd: true } },
+} as const
 
 /**
  * Two queries for the whole window, grouped in memory — not one query per week.
@@ -142,17 +160,18 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
   const first = starts[0]
   const end = new Date(starts[starts.length - 1].getTime() + 7 * DAY_MS)
 
-  const [items, slots] = await Promise.all([
+  const [items, slots, info] = await Promise.all([
     db.planItem.findMany({
-      where: { weekStart: { in: starts } },
+      where: { weekStart: { in: starts }, ...NOT_QUICK },
       include: { recipe: { select: { title: true } } },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     }),
     db.planSlot.findMany({
       where: { date: { gte: first, lt: end } },
-      include: { item: { include: { recipe: { select: { title: true } } } } },
+      include: SLOT_INCLUDE,
       orderBy: { sortOrder: 'asc' },
     }),
+    db.planWeekInfo.findMany({ where: { weekStart: { in: starts } } }),
   ])
 
   // Servings used counts every slot an item fills, whatever week it sits in:
@@ -167,6 +186,16 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
   const usedByItem = new Map(used.map((u) => [u.itemId, u._count._all]))
   const titles = await titlesFor([...items, ...slots.map((slot) => slot.item)])
 
+  // The same rule as recipeHrefOf: a typed name counts as the recipe it names.
+  const recipeOf = ({ item }: (typeof slots)[number]) =>
+    item.kind === 'quick' ? null : (item.recipeId ?? titles.get(titleKey(item.name)) ?? null)
+  const byRecipe = await recipeMacros(slots.flatMap((slot) => recipeOf(slot) ?? []))
+  const macrosOf = (slot: (typeof slots)[number]): SlotMacros => {
+    if (slot.item.quickAdd !== null) return quickAddMacros(slot.item.quickAdd)
+    const recipeId = recipeOf(slot)
+    return (recipeId !== null && byRecipe.get(recipeId)) || { macros: null, gap: 'no recipe' }
+  }
+
   return starts.map((weekStart) => {
     const pool = items
       .filter((i) => i.weekStart.getTime() === weekStart.getTime())
@@ -175,13 +204,27 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
 
     const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS)
     const grouped: Record<string, SlotEntry[]> = {}
+    const lanes: Record<string, ({ name: string } & SlotMacros)[]> = {}
     for (const slot of slots) {
       if (slot.date < weekStart || slot.date >= weekEnd) continue
       const key = slotKey(slot.date, slot.meal, slot.memberId)
-      ;(grouped[key] ??= []).push(toSlotEntry(slot, titles))
+      const entry = toSlotEntry(slot, titles)
+      ;(grouped[key] ??= []).push(entry)
+      ;(lanes[laneKey(slot.date, slot.memberId)] ??= []).push({ name: entry.name, ...macrosOf(slot) })
     }
+    const macros = Object.fromEntries(
+      Object.entries(lanes).map(([key, entries]) => [key, sumLane(entries)]),
+    )
+    const about = info.find((row) => row.weekStart.getTime() === weekStart.getTime())
 
-    return { weekStart, pool, slots: grouped }
+    return {
+      weekStart,
+      pool,
+      slots: grouped,
+      macros,
+      favorite: about?.favorite ?? false,
+      name: about?.name ?? null,
+    }
   })
 }
 
@@ -201,7 +244,7 @@ export async function plannedTonight(now: Date): Promise<TonightEntry[]> {
     db.planSlot.findMany({
       where: { date: calendarDay(now), meal: 'dinner' },
       include: {
-        item: { include: { recipe: { select: { title: true } } } },
+        ...SLOT_INCLUDE,
         member: { select: { name: true, sortOrder: true } },
       },
       orderBy: { sortOrder: 'asc' },
@@ -217,7 +260,7 @@ export async function plannedTonight(now: Date): Promise<TonightEntry[]> {
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((member) => member.name)
     return {
-      name: item.recipe?.title ?? item.name,
+      name: item.recipe?.title ?? item.quickAdd?.name ?? item.name,
       recipeHref: recipeHrefOf(item, titles),
       members: new Set(members).size >= household ? [] : [...new Set(members)],
     }
@@ -245,7 +288,7 @@ export async function listWeekRecipes(
   tx: Pick<typeof db, 'planItem' | 'recipe'> = db,
 ): Promise<WeekRecipe[]> {
   const items = await tx.planItem.findMany({
-    where: { weekStart: startOfWeek(weekStart) },
+    where: { weekStart: startOfWeek(weekStart), ...NOT_QUICK },
     include: { recipe: { select: { title: true, servings: true } } },
     orderBy: { createdAt: 'asc' },
   })
@@ -271,7 +314,7 @@ export async function plannedWeeks(
 ): Promise<Map<string, Date>> {
   if (recipes.length === 0) return new Map()
   const items = await db.planItem.findMany({
-    where: { weekStart: { gte: startOfWeek(from) } },
+    where: { weekStart: { gte: startOfWeek(from) }, ...NOT_QUICK },
     select: { recipeId: true, name: true, weekStart: true },
     orderBy: { weekStart: 'asc' },
   })
@@ -368,7 +411,7 @@ export async function assignSlot(input: {
       memberId,
       sortOrder: (last?.sortOrder ?? -1) + 1,
     },
-    include: { item: { include: { recipe: { select: { title: true } } } } },
+    include: SLOT_INCLUDE,
   })
   return toSlotEntry(slot)
 }
@@ -423,7 +466,7 @@ export async function fillMeal(input: {
           memberId,
           sortOrder: (nextOrder.get(memberId ?? 'none') ?? -1) + 1,
         },
-        include: { item: { include: { recipe: { select: { title: true } } } } },
+        include: SLOT_INCLUDE,
       }),
     ),
   )
@@ -444,7 +487,7 @@ export async function moveSlot(
   const slot = await db.planSlot.update({
     where: { id },
     data: { date, meal: to.meal, memberId, sortOrder: (last?.sortOrder ?? -1) + 1 },
-    include: { item: { include: { recipe: { select: { title: true } } } } },
+    include: SLOT_INCLUDE,
   })
   return toSlotEntry(slot)
 }

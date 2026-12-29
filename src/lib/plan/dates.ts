@@ -86,6 +86,11 @@ export function slotKey(
   return `${day}:${meal}:${memberId ?? 'none'}`
 }
 
+/** The key one person's whole day is stored under. */
+export function laneKey(date: Date, memberId?: string | null): string {
+  return `${isoDay(startOfDayUtc(date))}:${memberId ?? 'none'}`
+}
+
 /**
  * How a week reads relative to the one containing `today`: "This week",
  * "Next week", "Last week", or null for anything further out, where a

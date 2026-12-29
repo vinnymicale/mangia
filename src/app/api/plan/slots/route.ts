@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { assignSlot, clearWindow } from '@/lib/db/plan'
+import { quickAddItem } from '@/lib/db/quickAdds'
 import { db } from '@/lib/db/client'
 import { MEALS } from '@/app/plan/window'
 
 const bodySchema = z.object({
-  itemId: z.string().min(1),
+  // One or the other: a quick add belongs to no week until it is placed.
+  itemId: z.string().min(1).optional(),
+  quickAddId: z.string().min(1).optional(),
   date: z.string().refine((s) => !Number.isNaN(new Date(`${s}T00:00:00Z`).getTime()), {
     message: 'date must be YYYY-MM-DD',
   }),
@@ -13,7 +16,7 @@ const bodySchema = z.object({
   // Optional and nullable: a board with no household sends nothing and the
   // slot belongs to nobody, which is what it did before lanes existed.
   memberId: z.string().min(1).nullable().optional(),
-})
+}).refine((body) => (body.itemId === undefined) !== (body.quickAddId === undefined))
 
 export async function POST(request: Request) {
   let json: unknown
@@ -28,7 +31,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'That is not a valid meal slot.' }, { status: 400 })
   }
 
-  const { itemId, date, meal, memberId } = parsed.data
+  const { quickAddId, date, meal, memberId } = parsed.data
 
   // Checked before the insert rather than read off the foreign-key failure:
   // the item and the member both sit behind one, and the cook needs to know
@@ -41,6 +44,13 @@ export async function POST(request: Request) {
     if (member === null) {
       return NextResponse.json({ error: 'That person is no longer here.' }, { status: 400 })
     }
+  }
+
+  const itemId = quickAddId
+    ? await quickAddItem(quickAddId, new Date(`${date}T00:00:00Z`))
+    : parsed.data.itemId
+  if (!itemId) {
+    return NextResponse.json({ error: 'That quick add is no longer here.' }, { status: 400 })
   }
 
   try {

@@ -285,8 +285,10 @@ model PlanItem {
   /// Always set, even when recipeId is. The plan stays readable after the
   /// recipe it pointed at is deleted, and Hungryroot names have no recipe.
   name      String
-  /// recipe | meal | grocery | manual. Hungryroot's own taxonomy is three-way
-  /// and flattening it would mean re-sorting every import by hand.
+  /// recipe | meal | grocery | manual | quick. Hungryroot's own taxonomy is
+  /// three-way and flattening it would mean re-sorting every import by hand.
+  /// A `quick` entry stands in for a QuickAdd on this week's days and is never
+  /// shown in the pool.
   kind      String
   /// mangia | hungryroot | manual. Kept so a broken import can be identified
   /// and re-run without touching hand-typed entries.
@@ -304,11 +306,36 @@ model PlanItem {
   createdAt DateTime @default(now())
   /// When this went on the shopping list, so it is only put there once.
   listedAt  DateTime?
+  /// Set only for kind `quick`.
+  quickAddId String?
 
-  recipe Recipe?    @relation(fields: [recipeId], references: [id], onDelete: SetNull)
-  slots  PlanSlot[]
+  recipe   Recipe?    @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  quickAdd QuickAdd?  @relation(fields: [quickAddId], references: [id], onDelete: SetNull)
+  slots    PlanSlot[]
 
+  // One stand-in per week. SQLite counts NULLs as distinct, so ordinary
+  // entries are not limited by it.
+  @@unique([weekStart, quickAddId])
   @@index([weekStart])
+}
+
+/**
+ * Something eaten often that needs no recipe, such as a protein shake. One list
+ * for the household, offered in every week. Macros are for one serving.
+ */
+model QuickAdd {
+  id         String    @id @default(cuid())
+  name       String
+  kcal       Float?
+  protein    Float?
+  carbs      Float?
+  fat        Float?
+  createdAt  DateTime  @default(now())
+  /// Set when it is deleted. The row stays, so days it was already planned on
+  /// keep their name and macros.
+  archivedAt DateTime?
+
+  items PlanItem[]
 }
 
 /**
@@ -407,4 +434,15 @@ model WeekTarget {
   /// Monday, at UTC midnight, as on PlanItem.
   weekStart DateTime @id
   recipes   Int
+}
+
+/**
+ * What the cook said about a week as a whole. No row means neither a favorite
+ * nor named.
+ */
+model PlanWeekInfo {
+  /// Monday, at UTC midnight, as on PlanItem.
+  weekStart DateTime @id
+  favorite  Boolean  @default(false)
+  name      String?
 }

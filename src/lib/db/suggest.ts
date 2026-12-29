@@ -2,7 +2,7 @@ import { db } from './client'
 import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
 import { getNutritionData } from './nutrition'
-import { titleKey } from './plan'
+import { NOT_QUICK, titleKey } from './plan'
 import { resolveConfig } from '@/lib/config'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import type { FlyerStatus } from '@/lib/flyer/pick'
@@ -69,7 +69,7 @@ export async function getShopSuggestions(
       orderBy: { title: 'asc' },
     }),
     db.planItem.findMany({
-      where: { weekStart: { lte: weekStart } },
+      where: { weekStart: { lte: weekStart }, ...NOT_QUICK },
       select: { name: true, recipeId: true, weekStart: true, slots: { select: { date: true } } },
     }),
     db.pantryStaple.findMany({ select: { ingredientId: true } }),

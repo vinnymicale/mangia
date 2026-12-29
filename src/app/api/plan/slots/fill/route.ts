@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { fillMeal } from '@/lib/db/plan'
+import { quickAddItem } from '@/lib/db/quickAdds'
 import { db } from '@/lib/db/client'
 import { MEALS } from '@/app/plan/window'
 
@@ -12,12 +13,14 @@ import { MEALS } from '@/app/plan/window'
  * must not have to assemble from N requests that can half-fail.
  */
 const bodySchema = z.object({
-  itemId: z.string().min(1),
+  // One or the other: a quick add belongs to no week until it is placed.
+  itemId: z.string().min(1).optional(),
+  quickAddId: z.string().min(1).optional(),
   date: z.string().refine((s) => !Number.isNaN(new Date(`${s}T00:00:00Z`).getTime()), {
     message: 'date must be YYYY-MM-DD',
   }),
   meal: z.enum(MEALS),
-})
+}).refine((body) => (body.itemId === undefined) !== (body.quickAddId === undefined))
 
 export async function POST(request: Request) {
   let json: unknown
@@ -32,7 +35,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'That is not a valid meal slot.' }, { status: 400 })
   }
 
-  const { itemId, date, meal } = parsed.data
+  const { quickAddId, date, meal } = parsed.data
+  const itemId = quickAddId
+    ? await quickAddItem(quickAddId, new Date(`${date}T00:00:00Z`))
+    : parsed.data.itemId
+  if (!itemId) {
+    return NextResponse.json({ error: 'That quick add is no longer here.' }, { status: 400 })
+  }
 
   // Checked up front: the transaction below would fail on the foreign key
   // anyway, but then the message could not say which thing went missing.

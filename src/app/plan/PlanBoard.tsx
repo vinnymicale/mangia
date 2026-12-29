@@ -5,14 +5,17 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { BookOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { daysOfWeek, slotKey } from '@/lib/plan/dates'
+import { daysOfWeek, laneKey, slotKey } from '@/lib/plan/dates'
 import type { PlanWeek, PoolItem, SlotEntry } from '@/lib/db/plan'
+import type { QuickAdd } from '@/lib/db/quickAdds'
+import { formatMacros, type LaneMacros } from '@/lib/plan/macros'
 import type { Member } from '@/lib/db/household-shared'
 import { poolRowState, sortPoolRows, isPlannable } from '@/lib/plan/servings'
 import { MEALS, planHref, type PlanWindow } from './window'
 import { DeleteButton } from '@/components/DeleteButton'
 import { MemberAvatar } from '@/components/MemberAvatar'
 import RemoveButton from './RemoveButton'
+import QuickAdds from './QuickAdds'
 import RecipeSearch from './RecipeSearch'
 import ServingsStepper from './ServingsStepper'
 
@@ -37,8 +40,16 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10)
 }
 
-/** What is being dragged: a pool item onto a slot, or a slot entry elsewhere. */
-type Drag = { kind: 'item'; id: string } | { kind: 'slot'; id: string }
+/** Something to put on a day: an entry of the week's list, or a quick add. */
+type Pick = { kind: 'item' | 'quick'; id: string }
+
+/** What is being dragged: a pick onto a slot, or a slot entry elsewhere. */
+type Drag = Pick | { kind: 'slot'; id: string }
+
+/** How the slot routes name a pick. */
+function pickBody(pick: Pick) {
+  return pick.kind === 'quick' ? { quickAddId: pick.id } : { itemId: pick.id }
+}
 
 /**
  * One row of slots inside a day. A member's lane, or the unassigned lane --
@@ -82,12 +93,15 @@ export default function PlanBoard({
   week,
   window: planWindow,
   members,
+  quickAdds,
   importBox,
 }: {
   week: PlanWeek
   window: PlanWindow
   /** The household, in lane order. Empty is a working state, not a gap. */
   members: Member[]
+  /** The same list in every week. */
+  quickAdds: QuickAdd[]
   /**
    * The paste box, passed in rather than rendered here: it belongs in the
    * sidebar beside the week, but it is composed on the server and this
@@ -96,14 +110,16 @@ export default function PlanBoard({
   importBox?: React.ReactNode
 }) {
   const router = useRouter()
-  // Tap-to-assign: the pool item waiting for a slot. Touch has no drag.
-  const [selected, setSelected] = useState<string | null>(null)
+  // Tap-to-assign: the pick waiting for a slot. Touch has no drag.
+  const [selected, setSelected] = useState<Pick | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [, startTransition] = useTransition()
 
   const weekStart = isoDate(week.weekStart)
-  const selectedName = week.pool.find((i) => i.id === selected)?.name ?? null
+  const selectedName =
+    (selected?.kind === 'quick' ? quickAdds : week.pool).find((i) => i.id === selected?.id)?.name ??
+    null
 
   // Every lane of every meal is a place something can go. With nobody in the
   // household there is still one lane, hence the floor of 1.
@@ -121,13 +137,13 @@ export default function PlanBoard({
     startTransition(() => router.refresh())
   }
 
-  function assign(itemId: string, date: Date, meal: string, memberId: string | null) {
+  function assign(pick: Pick, date: Date, meal: string, memberId: string | null) {
     return send(
       '/api/plan/slots',
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ itemId, date: isoDate(date), meal, memberId }),
+        body: JSON.stringify({ ...pickBody(pick), date: isoDate(date), meal, memberId }),
       },
       'Could not put that on the calendar.',
     )
@@ -153,9 +169,11 @@ export default function PlanBoard({
     )
   }
 
-  /** A pool row: select it, or deselect it if it was already the selection. */
-  function tapItem(id: string) {
-    setSelected((current) => (current === id ? null : id))
+  /** Select it, or deselect it if it was already the selection. */
+  function tapPick(pick: Pick) {
+    setSelected((current) =>
+      current?.kind === pick.kind && current.id === pick.id ? null : pick,
+    )
   }
 
   /*
@@ -182,8 +200,10 @@ export default function PlanBoard({
    */
   function tapSlot(date: Date, meal: string, memberId: string | null) {
     if (selected === null) return
-    const itemId = selected
-    const item = week.pool.find((i) => i.id === itemId)
+    const pick = selected
+    // A quick add never runs out, so it stays selected for the next day.
+    if (pick.kind === 'quick') return void assign(pick, date, meal, memberId)
+    const item = week.pool.find((i) => i.id === pick.id)
     // One more serving goes with this tap, so compare against used + 1.
     const exhausted =
       item === undefined ||
@@ -192,24 +212,24 @@ export default function PlanBoard({
       item.servings === null ||
       item.servingsUsed + 1 >= item.servings
     if (exhausted) setSelected(null)
-    void assign(itemId, date, meal, memberId)
+    void assign(pick, date, meal, memberId)
   }
 
   /**
    * "Everyone has this": one tap puts the selection in every lane of a meal.
-   * Always clears the selection, because there is nothing left to place it
-   * into on that meal.
+   * Clears the selection, because there is nothing left to place it into on
+   * that meal -- except a quick add, which is usually for several days.
    */
   function fillMeal(date: Date, meal: string) {
     if (selected === null) return
-    const itemId = selected
-    setSelected(null)
+    const pick = selected
+    if (pick.kind === 'item') setSelected(null)
     return send(
       '/api/plan/slots/fill',
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ itemId, date: isoDate(date), meal }),
+        body: JSON.stringify({ ...pickBody(pick), date: isoDate(date), meal }),
       },
       'Could not fill that meal.',
     )
@@ -219,8 +239,8 @@ export default function PlanBoard({
     if (drag === null) return
     const current = drag
     setDrag(null)
-    if (current.kind === 'item') void assign(current.id, date, meal, memberId)
-    else void move(current.id, date, meal, memberId)
+    if (current.kind === 'slot') void move(current.id, date, meal, memberId)
+    else void assign(current, date, meal, memberId)
   }
 
   return (
@@ -420,6 +440,15 @@ export default function PlanBoard({
                             onEntryDragEnd={() => setDrag(null)}
                           />
                         ))}
+                        <LaneTotal
+                          macros={week.macros[laneKey(day, lane.member?.id ?? null)]}
+                          label={
+                            lane.member === null
+                              ? `${heading} macros`
+                              : `${heading} macros, ${lane.member.name}`
+                          }
+                          household={members.length > 0}
+                        />
                       </div>
                     ))}
                   </div>
@@ -461,6 +490,16 @@ export default function PlanBoard({
               defaultServings={Math.max(members.length, 1)}
             />
           </div>
+
+          <QuickAdds
+            quickAdds={quickAdds}
+            weekStart={weekStart}
+            selected={selected?.kind === 'quick' ? selected.id : null}
+            returnTo={planHref(planWindow)}
+            onTap={(id) => tapPick({ kind: 'quick', id })}
+            onDragStart={(id) => setDrag({ kind: 'quick', id })}
+            onDragEnd={() => setDrag(null)}
+          />
 
           {week.pool.length === 0 ? (
             <p className="text-(--color-ink-2)">Nothing in this week&rsquo;s list yet.</p>
@@ -504,8 +543,8 @@ export default function PlanBoard({
                           )}
                           <PoolRow
                             item={item}
-                            selected={selected === item.id}
-                            onTap={() => tapItem(item.id)}
+                            selected={selected?.kind === 'item' && selected.id === item.id}
+                            onTap={() => tapPick({ kind: 'item', id: item.id })}
                             onDragStart={() => setDrag({ kind: 'item', id: item.id })}
                             onDragEnd={() => setDrag(null)}
                           />
@@ -522,6 +561,46 @@ export default function PlanBoard({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * What one person's day comes to, under their meals. Whatever it leaves out is
+ * named, because a total that is quietly short is worse than none.
+ */
+function LaneTotal({
+  macros,
+  label,
+  household,
+}: {
+  /** Undefined when nothing is planned. */
+  macros: LaneMacros | undefined
+  label: string
+  /** There is a name column to stay clear of. */
+  household: boolean
+}) {
+  if (macros === undefined) return null
+  const { totals, gaps } = macros
+  return (
+    <p
+      role="note"
+      aria-label={label}
+      className={cn(
+        '-mt-1 text-[12px] text-(--color-ink-2)',
+        household ? 'sm:col-start-2 sm:col-end-[-1]' : 'sm:col-span-full',
+      )}
+    >
+      {totals !== null && (
+        <span className="font-medium text-(--color-ink)">&asymp; {formatMacros(totals)}</span>
+      )}
+      {gaps.length > 0 && (
+        <span>
+          {totals !== null && ' · '}
+          {totals === null ? 'No macros: ' : 'Partial: '}
+          {gaps.map((gap) => `${gap.name} (${gap.reason})`).join(', ')}
+        </span>
+      )}
+    </p>
   )
 }
 
