@@ -6,15 +6,8 @@ import { Pencil, Plus } from 'lucide-react'
 import { button, field, label } from '@/components/ui'
 import { DeleteButton } from '@/components/DeleteButton'
 import { cn } from '@/lib/utils'
-import { formatMacros, MACRO_KEYS, type MacroKey } from '@/lib/plan/macros'
+import { formatMacros, macroFieldLabel, MACRO_KEYS, type MacroKey } from '@/lib/plan/macros'
 import type { QuickAdd } from '@/lib/db/quickAdds'
-
-const LABELS: Record<MacroKey, string> = {
-  kcal: 'Calories',
-  protein: 'Protein (g)',
-  carbs: 'Carbs (g)',
-  fat: 'Fat (g)',
-}
 
 /**
  * Things eaten often that need no recipe. The same list in every week, and
@@ -193,7 +186,7 @@ function QuickAddForm({
           {MACRO_KEYS.map((key) => (
             <div key={key}>
               <label className="text-[12px] text-(--color-ink)" htmlFor={`${idPrefix}-${key}`}>
-                {LABELS[key]}
+                {macroFieldLabel(key)}
               </label>
               <input
                 className={cn(field, 'px-2.5 py-1.5 text-[14px]')}

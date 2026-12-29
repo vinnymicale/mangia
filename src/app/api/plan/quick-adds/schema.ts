@@ -8,4 +8,5 @@ export const quickAddSchema = z.object({
   protein: amount,
   carbs: amount,
   fat: amount,
+  fiber: amount,
 })

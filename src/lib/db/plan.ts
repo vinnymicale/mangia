@@ -277,6 +277,13 @@ export interface WeekRecipe {
   listed: boolean
   /** How many times over the recipe this week's servings come to. */
   times: number
+  /** This week's servings, and what the recipe makes. Null when not known. */
+  servings: number | null
+  recipeServings: number | null
+  /** Still a free choice: from the library, and nothing bought for it yet. */
+  changeable: boolean
+  /** On the calendar somewhere. */
+  onDay: boolean
 }
 
 /**
@@ -289,7 +296,10 @@ export async function listWeekRecipes(
 ): Promise<WeekRecipe[]> {
   const items = await tx.planItem.findMany({
     where: { weekStart: startOfWeek(weekStart), ...NOT_QUICK },
-    include: { recipe: { select: { title: true, servings: true } } },
+    include: {
+      recipe: { select: { title: true, servings: true } },
+      _count: { select: { slots: true } },
+    },
     orderBy: { createdAt: 'asc' },
   })
   const idByTitle = await titlesFor(items, tx)
@@ -301,6 +311,10 @@ export async function listWeekRecipes(
     listed: item.listedAt !== null,
     // Only an entry added as a recipe had its servings set for that recipe.
     times: item.servings && item.recipe?.servings ? item.servings / item.recipe.servings : 1,
+    servings: item.servings,
+    recipeServings: item.recipe?.servings ?? null,
+    changeable: item.recipeId !== null && item.listedAt === null,
+    onDay: item._count.slots > 0,
   }))
 }
 

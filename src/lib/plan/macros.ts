@@ -4,9 +4,23 @@
  * fully counted is carried along by name.
  */
 
-export const MACRO_KEYS = ['kcal', 'protein', 'carbs', 'fat'] as const
+export const MACRO_KEYS = ['kcal', 'protein', 'carbs', 'fat', 'fiber'] as const
 
 export type MacroKey = (typeof MACRO_KEYS)[number]
+
+export const MACRO_LABELS: Record<MacroKey, string> = {
+  kcal: 'Calories',
+  protein: 'Protein',
+  carbs: 'Carbs',
+  fat: 'Fat',
+  fiber: 'Fiber',
+}
+
+/** The label with its unit, for a form. */
+export const macroFieldLabel = (key: MacroKey) =>
+  key === 'kcal' ? MACRO_LABELS[key] : `${MACRO_LABELS[key]} (g)`
+
+export const NO_MACROS: Macros = { kcal: null, protein: null, carbs: null, fat: null, fiber: null }
 
 /** Null is "not known", which is not the same as zero. */
 export type Macros = Record<MacroKey, number | null>
@@ -25,11 +39,11 @@ export interface LaneMacros {
 }
 
 export function pickMacros(row: Macros): Macros {
-  return { kcal: row.kcal, protein: row.protein, carbs: row.carbs, fat: row.fat }
+  return { kcal: row.kcal, protein: row.protein, carbs: row.carbs, fat: row.fat, fiber: row.fiber }
 }
 
 export function sumLane(entries: ({ name: string } & SlotMacros)[]): LaneMacros {
-  const totals: Macros = { kcal: null, protein: null, carbs: null, fat: null }
+  const totals: Macros = { ...NO_MACROS }
   const gaps = new Map<string, { name: string; reason: string }>()
   for (const { name, macros, gap } of entries) {
     // Planned for two meals, it still needs saying only once.
@@ -43,7 +57,7 @@ export function sumLane(entries: ({ name: string } & SlotMacros)[]): LaneMacros 
   return { totals: counted ? totals : null, gaps: [...gaps.values()] }
 }
 
-/** "640 kcal · 38 g protein · 52 g carbs · 28 g fat", leaving out what is not known. */
+/** "640 kcal · 38 g protein · 52 g carbs · 28 g fat · 6 g fiber", leaving out what is not known. */
 export function formatMacros(macros: Macros): string {
   return MACRO_KEYS.flatMap((key) => {
     const value = macros[key]

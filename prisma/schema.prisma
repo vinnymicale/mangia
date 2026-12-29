@@ -269,6 +269,12 @@ model HouseholdMember {
   /// Lane order on the Plan page, and the palette slot (sortOrder % 3).
   sortOrder Int        @default(0)
   createdAt DateTime   @default(now())
+  /// What this person aims for in a day. Null = no goal for that one.
+  goalKcal    Float?
+  goalProtein Float?
+  goalCarbs   Float?
+  goalFat     Float?
+  goalFiber   Float?
   slots     PlanSlot[]
 }
 
@@ -330,6 +336,7 @@ model QuickAdd {
   protein    Float?
   carbs      Float?
   fat        Float?
+  fiber      Float?
   createdAt  DateTime  @default(now())
   /// Set when it is deleted. The row stays, so days it was already planned on
   /// keep their name and macros.

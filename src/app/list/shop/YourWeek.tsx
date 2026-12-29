@@ -5,10 +5,10 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronUp } from 'lucide-react'
 import { button, card } from '@/components/ui'
-import { formatTimes } from '@/lib/scale'
 import { cn } from '@/lib/utils'
 import type { WeekRecipe } from '@/lib/db/plan'
-import RemoveButton from '@/app/plan/RemoveButton'
+import { placesFilled } from '@/lib/plan/servings'
+import PickRow, { type PickOption } from './PickRow'
 
 /**
  * The running tally. Beside the page on a wide screen; on a phone a bar along
@@ -18,10 +18,13 @@ export default function YourWeek({
   week,
   target,
   picks,
+  options,
 }: {
   week: string
   target: number
   picks: WeekRecipe[]
+  /** What could take a pick's place, best first. */
+  options: PickOption[]
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -31,6 +34,7 @@ export default function YourWeek({
   // Typed entries with no recipe behind them are shown, since they are part of
   // the week, but there is nothing to count or shop for.
   const recipes = picks.filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
+  const filled = recipes.reduce((sum, pick) => sum + placesFilled(pick.times), 0)
   const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed).length
   const someListed = picks.some((pick) => pick.listed)
 
@@ -77,7 +81,7 @@ export default function YourWeek({
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-semibold max-lg:hidden">Your week</h2>
           <p className="tnum text-sm whitespace-nowrap text-(--color-ink-2)" role="status">
-            {recipes.length} of {target} picked
+            {filled} of {target} picked
           </p>
         </div>
         <button
@@ -100,21 +104,12 @@ export default function YourWeek({
         ) : (
           <ul className="max-h-[50vh] divide-y divide-(--color-border) overflow-y-auto">
             {picks.map((pick) => (
-              <li key={pick.itemId} className="flex items-center gap-2 py-2 pr-2 pl-5">
-                <div className="min-w-0 flex-1 text-sm">
-                  {pick.name}
-                  {pick.recipeId !== null && pick.times !== 1 && ` ×${formatTimes(pick.times)}`}
-                  {pick.recipeId === null && (
-                    <p className="text-[12px] text-(--color-ink-2)">
-                      Not in your recipes, so not on the list
-                    </p>
-                  )}
-                  {pick.listed && (
-                    <p className="text-[12px] text-(--color-ink-2)">On the shopping list</p>
-                  )}
-                </div>
-                <RemoveButton endpoint={`/api/plan/items/${pick.itemId}`} name={pick.name} />
-              </li>
+              <PickRow
+                key={pick.itemId}
+                pick={pick}
+                others={picks.filter((other) => other !== pick)}
+                options={options}
+              />
             ))}
           </ul>
         )}

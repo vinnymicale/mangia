@@ -1,9 +1,40 @@
 import { db } from './client'
+import type { Macros } from '@/lib/plan/macros'
 import { PALETTE_SLOTS, paletteSlot, type Member } from './household-shared'
 
 // Re-exported so server callers keep importing them from one place.
 export { PALETTE_SLOTS, paletteSlot }
 export type { Member }
+
+type GoalColumns = {
+  goalKcal: number | null
+  goalProtein: number | null
+  goalCarbs: number | null
+  goalFat: number | null
+  goalFiber: number | null
+}
+
+const toGoals = (row: GoalColumns): Macros => ({
+  kcal: row.goalKcal,
+  protein: row.goalProtein,
+  carbs: row.goalCarbs,
+  fat: row.goalFat,
+  fiber: row.goalFiber,
+})
+
+/** Replaces all of one person's goals: a null clears that one. */
+export async function setMemberGoals(id: string, goals: Macros): Promise<void> {
+  await db.householdMember.update({
+    where: { id },
+    data: {
+      goalKcal: goals.kcal,
+      goalProtein: goals.protein,
+      goalCarbs: goals.carbs,
+      goalFat: goals.fat,
+      goalFiber: goals.fiber,
+    },
+  })
+}
 
 /**
  * Every member with the count of meals they have planned, in lane order.
@@ -32,6 +63,7 @@ export async function listMembers(): Promise<Member[]> {
     name: row.name,
     sortOrder: row.sortOrder,
     slotCount: byMember.get(row.id) ?? 0,
+    goals: toGoals(row),
   }))
 }
 
@@ -44,7 +76,7 @@ export async function createMember(name: string): Promise<Member> {
   const row = await db.householdMember.create({
     data: { name, sortOrder: (last?.sortOrder ?? -1) + 1 },
   })
-  return { id: row.id, name: row.name, sortOrder: row.sortOrder, slotCount: 0 }
+  return { id: row.id, name: row.name, sortOrder: row.sortOrder, slotCount: 0, goals: toGoals(row) }
 }
 
 /**

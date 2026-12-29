@@ -179,3 +179,35 @@ describe('swaps', () => {
     expect(titles(swapped([['gone', 'also gone']]))).toEqual(['beef tacos', 'salad'])
   })
 })
+
+describe('goals', () => {
+  const lean = recipe('Z lean', ['chicken breast'], {
+    nutrition: { kcal: 553, protein: 54, carbs: 60, fat: 15, fiber: 11 },
+  })
+  const fatty = recipe('A fatty', ['salmon fillets'], {
+    nutrition: { kcal: 902, protein: 49, carbs: 57, fat: 54, fiber: 12 },
+  })
+  const people = [{
+    name: 'Vinny',
+    goals: { kcal: 2400, protein: 180, carbs: 260, fat: 70, fiber: 33 },
+    daily: { kcal: 240, protein: 48, carbs: 6, fat: 4, fiber: 0 },
+  }]
+
+  it('play no part when nobody has any', () => {
+    expect(titles(run([lean, fatty]))).toEqual(['A fatty', 'Z lean'])
+    expect(run([lean]).suggestions[0]).toMatchObject({ score: 0, reasons: ['Not cooked yet'] })
+  })
+
+  it('lead the ranking when somebody does, and say so', () => {
+    const { suggestions } = run([lean, fatty], { people })
+    expect(suggestions.map((s) => s.title)).toEqual(['Z lean', 'A fatty'])
+    expect(suggestions[0].reasons).toEqual(["Fits Vinny's goals: 54 g protein, 15 g fat, 11 g fiber"])
+    expect(suggestions[1].reasons).toEqual(['Not cooked yet'])
+  })
+
+  it('still make room for a big sale', () => {
+    const close = recipe('B close', ['pork tenderloin'], { nutrition: { ...lean.nutrition, protein: 50 } })
+    const sales = new Map([['pork tenderloin', sale(50)]])
+    expect(titles(run([lean, close], { people, sales }))[0]).toBe('B close')
+  })
+})

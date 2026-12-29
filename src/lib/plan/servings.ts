@@ -99,3 +99,9 @@ export function sortPoolRows<T extends { servings: number | null; servingsUsed: 
   }
   return [...open, ...planned]
 }
+
+/**
+ * How many of the week's places a recipe fills. Made twice over it is two
+ * nights' food, one of them leftovers. A few extra portions are not a night.
+ */
+export const placesFilled = (times: number) => Math.max(1, Math.floor(times))

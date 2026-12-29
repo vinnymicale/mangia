@@ -13,5 +13,5 @@ test('main navigation is present', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' })
   await expect(nav.getByRole('link', { name: 'Recipes' })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'List' })).toBeVisible()
-  await expect(nav.getByRole('listitem')).toHaveText(['Recipes', 'Plan', 'List', 'Diary', 'Settings'])
+  await expect(nav.getByRole('listitem')).toHaveText(['Recipes', 'List', 'Plan', 'Diary', 'Settings'])
 })

@@ -56,3 +56,32 @@ it('refuses a bad week or an empty change', async () => {
   expect((await POST(send('POST', { ...copy, itemIds: [] }), params({ week: '2026-12-21' }))).status).toBe(400)
   expect((await POST(send('POST', copy), params({ week: '2026-12-21' }))).status).toBe(200)
 })
+
+it('checks what the week and pick routes are sent', async () => {
+  const { POST: generate } = await import('./weeks/[week]/generate/route')
+  const { POST: swap } = await import('./items/[id]/swap/route')
+  const { POST: leftovers } = await import('./items/[id]/leftovers/route')
+  const week = params({ week: '2026-12-28' })
+  expect((await generate(send('POST', { mode: 'fill' }), params({ week: 'soon' }))).status).toBe(400)
+  expect((await generate(send('POST', {}), week)).status).toBe(400)
+  expect((await generate(send('POST', { mode: 'fill' }), week)).status).toBe(200)
+  const gone = params({ id: 'gone' })
+  expect((await swap(send('POST', {}), gone)).status).toBe(400)
+  expect((await swap(send('POST', { recipeId: 'a' }), gone)).status).toBe(409)
+  expect((await leftovers(send('POST', {}), gone)).status).toBe(400)
+  expect((await leftovers(send('POST', { fromItemId: 'a' }), gone)).status).toBe(409)
+})
+
+it('keeps a fiber count, and daily goals for one person', async () => {
+  const { POST } = await import('./quick-adds/route')
+  expect(await (await POST(send('POST', { name: 'Oats', fiber: 4 }))).json()).toMatchObject({ fiber: 4 })
+  const { PATCH } = await import('../household/[id]/route')
+  const { GET } = await import('../household/route')
+  const { id } = await db.householdMember.create({ data: { name: 'Goal setter' } })
+  const goals = { kcal: 2400, protein: 180, carbs: null, fat: null, fiber: 33 }
+  expect((await PATCH(send('PATCH', { goals: { ...goals, kcal: 0 } }), params({ id }))).status).toBe(400)
+  expect((await PATCH(send('PATCH', { goals }), params({ id }))).status).toBe(200)
+  const members = (await (await GET()).json()) as { id: string; goals: object }[]
+  expect(members.find((member) => member.id === id)?.goals).toEqual(goals)
+  await db.householdMember.delete({ where: { id } })
+})

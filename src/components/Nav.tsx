@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
  */
 const LINKS: { href: string; label: string; within?: string[] }[] = [
   { href: "/", label: "Recipes", within: ["/pantry", "/recipes", "/search"] },
-  { href: "/plan", label: "Plan" },
   { href: "/list", label: "List" },
+  { href: "/plan", label: "Plan" },
   { href: "/diary", label: "Diary" },
   { href: "/settings", label: "Settings", within: ["/staples", "/ingredients"] },
 ];

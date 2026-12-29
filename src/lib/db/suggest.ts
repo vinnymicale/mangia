@@ -2,14 +2,18 @@ import { db } from './client'
 import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
 import { getNutritionData } from './nutrition'
-import { NOT_QUICK, titleKey } from './plan'
+import { listMembers } from './household'
+import { getWeekTarget, listWeekRecipes, NOT_QUICK, titleKey } from './plan'
 import { resolveConfig } from '@/lib/config'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import type { FlyerStatus } from '@/lib/flyer/pick'
 import { computeRecipeNutrition } from '@/lib/nutrition/compute'
 import { pickNutrients } from '@/lib/nutrition/types'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
-import { suggestRecipes, type HiddenRecipe, type SuggestRecipe, type Swap } from '@/lib/plan/suggest'
+import { hasGoals, type GoalPerson } from '@/lib/plan/goals'
+import { MACRO_KEYS, NO_MACROS, pickMacros, type Macros } from '@/lib/plan/macros'
+import { placesFilled } from '@/lib/plan/servings'
+import { suggestRecipes, type HiddenRecipe, type SuggestInput, type SuggestRecipe, type Swap } from '@/lib/plan/suggest'
 
 /** More than anyone reads, and enough to survive skipping a few. */
 const LIMIT = 12
@@ -22,6 +26,9 @@ export interface ShopRecipe {
   /** Per serving; null when that is not known. */
   kcal: number | null
   protein: number | null
+  carbs: number | null
+  fat: number | null
+  fiber: number | null
   tags: string[]
   /** Names only, so the list can be searched by what is in a dish. */
   ingredients: string[]
@@ -38,8 +45,46 @@ export interface ShopSuggestions {
     alternatives: { product: string; ingredient: string; sale: string; recipes: ShopRecipe[] }[]
   })[]
   hidden: HiddenRecipe[]
+  /** Somebody has goals, so they are part of the ranking. */
+  goals: boolean
   library: ShopRecipe[]
 }
+
+/**
+ * Everyone with goals, and what the quick adds already on their week bring to
+ * a day. Averaged over the days that have one, so a shake put on the first few
+ * days of a week still being planned counts as the habit it is.
+ */
+async function goalPeople(weekStart: Date): Promise<GoalPerson[]> {
+  const members = (await listMembers()).filter((member) => hasGoals(member.goals))
+  if (members.length === 0) return []
+  const slots = await db.planSlot.findMany({
+    where: {
+      memberId: { in: members.map((member) => member.id) },
+      date: { gte: weekStart, lt: new Date(weekStart.getTime() + 7 * DAY_MS) },
+      item: { kind: 'quick' },
+    },
+    select: { memberId: true, date: true, item: { select: { quickAdd: true } } },
+  })
+  return members.map(({ id, name, goals }) => {
+    const own = slots.filter((slot) => slot.memberId === id)
+    const days = new Set(own.map((slot) => slot.date.getTime())).size
+    const daily: Macros = { ...NO_MACROS }
+    for (const { item } of own) {
+      if (item.quickAdd === null) continue
+      const macros = pickMacros(item.quickAdd)
+      for (const key of MACRO_KEYS) {
+        if (macros[key] !== null) daily[key] = (daily[key] ?? 0) + macros[key] / days
+      }
+    }
+    return { name, goals, daily }
+  })
+}
+
+const DAY_MS = 86_400_000
+
+/** How close another week has to be for its recipes to be too soon again. */
+const NEARBY_MS = 14 * DAY_MS
 
 /**
  * Everything the weekly shop needs to choose from, for one week.
@@ -48,16 +93,12 @@ export interface ShopSuggestions {
  * typed on the Plan board carries no recipe id, and a history that ignored
  * those would keep suggesting last week's dinners.
  */
-export async function getShopSuggestions(
-  week: Date,
-  now: Date,
-  swaps: Swap[] = [],
-): Promise<ShopSuggestions> {
+async function loadShop(week: Date, now: Date) {
   const weekStart = startOfWeek(week)
   const today = calendarDay(now)
   const on = weekStart > today ? weekStart : today
 
-  const [config, rows, planItems, staples, flyer] = await Promise.all([
+  const [config, rows, planItems, staples, flyer, people, picks] = await Promise.all([
     resolveConfig(),
     db.recipe.findMany({
       include: {
@@ -69,11 +110,13 @@ export async function getShopSuggestions(
       orderBy: { title: 'asc' },
     }),
     db.planItem.findMany({
-      where: { weekStart: { lte: weekStart }, ...NOT_QUICK },
+      where: { weekStart: { lte: new Date(weekStart.getTime() + NEARBY_MS) }, ...NOT_QUICK },
       select: { name: true, recipeId: true, weekStart: true, slots: { select: { date: true } } },
     }),
     db.pantryStaple.findMany({ select: { ingredientId: true } }),
     getFlyerForWeek(weekStart, today),
+    goalPeople(weekStart),
+    listWeekRecipes(weekStart),
   ])
 
   const { nutrition, weights } = await getNutritionData(
@@ -86,6 +129,8 @@ export async function getShopSuggestions(
   const idByTitle = new Map(rows.map((row) => [titleKey(row.title), row.id]))
   const pickedIds = new Set<string>()
   const plannedOn = new Map<string, Date>()
+  /** In a week close enough that having it again would feel like a repeat. */
+  const nearby = new Set<string>()
   for (const item of planItems) {
     const id = item.recipeId ?? idByTitle.get(titleKey(item.name))
     if (id === undefined) continue
@@ -93,6 +138,9 @@ export async function getShopSuggestions(
       pickedIds.add(id)
       continue
     }
+    if (item.weekStart.getTime() >= weekStart.getTime() - NEARBY_MS) nearby.add(id)
+    // A week still to come says nothing about when it was last had.
+    if (item.weekStart > weekStart) continue
     // The day it was on the board for; the week it was pooled in otherwise.
     const days = item.slots.map((slot) => slot.date).filter((date) => date <= on)
     for (const date of days.length > 0 ? days : [item.weekStart]) {
@@ -132,6 +180,9 @@ export async function getShopSuggestions(
       minutes: (row.prepMinutes ?? 0) + (row.cookMinutes ?? 0),
       kcal: totals?.kcal ?? null,
       protein: totals?.protein ?? null,
+      carbs: totals?.carbs ?? null,
+      fat: totals?.fat ?? null,
+      fiber: totals?.fiber ?? null,
       tags,
       ingredients: row.ingredients.map((link) => link.ingredient.name),
     })
@@ -153,7 +204,7 @@ export async function getShopSuggestions(
     }
   })
 
-  const { suggestions, hidden } = suggestRecipes({
+  const input: SuggestInput = {
     recipes: candidates,
     sales: new Map(
       [...sales].map(([id, item]) => [
@@ -165,8 +216,21 @@ export async function getShopSuggestions(
     diet: config.diet,
     on,
     limit: LIMIT,
-    swaps,
-  })
+    people,
+    pickedTimes: new Map(
+      picks.flatMap((pick) => (pick.recipeId === null ? [] : [[pick.recipeId, placesFilled(pick.times)]])),
+    ),
+  }
+  return { input, library, nearby, flyer, open, picks, config }
+}
+
+export async function getShopSuggestions(
+  week: Date,
+  now: Date,
+  swaps: Swap[] = [],
+): Promise<ShopSuggestions> {
+  const { input, library, flyer, open } = await loadShop(week, now)
+  const { suggestions, hidden } = suggestRecipes({ ...input, swaps })
 
   return {
     flyer: flyer && {
@@ -183,6 +247,73 @@ export async function getShopSuggestions(
       })),
     })),
     hidden,
+    goals: (input.people ?? []).length > 0,
     library: [...library.values()],
   }
+}
+
+/**
+ * Points of pure chance when generating. Enough to reorder recipes that are
+ * about as good as each other, not enough to put a poor one ahead of a good one.
+ */
+const CHANCE = 20
+
+/** Fills last, when nothing else is left. */
+const LAST_RESORT = -1000
+
+/**
+ * Picks recipes for the places a week has left. `replace` first takes out the
+ * picks nothing depends on yet: not on the shopping list, and not on a day.
+ *
+ * Uses the same ranking as the suggestions, plus some chance, and leaves
+ * recipes from the weeks close by until last, so no two weeks come out alike.
+ */
+export async function generateWeek(
+  week: Date,
+  now: Date,
+  mode: 'fill' | 'replace',
+  random: () => number = Math.random,
+): Promise<{ added: number; removed: number }> {
+  const weekStart = startOfWeek(week)
+  const [{ input, library, nearby, picks, config }, ownTarget, free] = await Promise.all([
+    loadShop(weekStart, now),
+    getWeekTarget(weekStart),
+    db.planItem.findMany({
+      where: { weekStart, recipeId: { not: null }, listedAt: null, slots: { none: {} }, ...NOT_QUICK },
+      select: { id: true },
+    }),
+  ])
+  const freeIds = new Set(mode === 'replace' ? free.map((item) => item.id) : [])
+  const kept = picks.filter((pick) => !freeIds.has(pick.itemId))
+  const keptIds = new Set(kept.flatMap((pick) => pick.recipeId ?? []))
+  const replaced = new Set(input.pickedIds)
+
+  const target = ownTarget ?? config.plan.recipesPerWeek
+  const filled = kept
+    .filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
+    .reduce((sum, pick) => sum + placesFilled(pick.times), 0)
+
+  const { suggestions } = suggestRecipes({
+    ...input,
+    pickedIds: keptIds,
+    limit: Math.max(0, target - filled),
+    asSet: true,
+    adjust: (id) => random() * CHANCE + (nearby.has(id) || replaced.has(id) ? LAST_RESORT : 0),
+  })
+  // Nothing to put in their place: better the old picks than an empty week.
+  if (suggestions.length === 0) return { added: 0, removed: 0 }
+
+  await db.$transaction([
+    db.planItem.deleteMany({ where: { id: { in: [...freeIds] } } }),
+    ...suggestions.map(({ id }) => {
+      const recipe = library.get(id)!
+      return db.planItem.create({
+        data: {
+          weekStart, name: recipe.title, kind: 'recipe', source: 'mangia',
+          recipeId: id, servings: recipe.servings,
+        },
+      })
+    }),
+  ])
+  return { added: suggestions.length, removed: freeIds.size }
 }

@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils'
 import { daysOfWeek, laneKey, slotKey } from '@/lib/plan/dates'
 import type { PlanWeek, PoolItem, SlotEntry } from '@/lib/db/plan'
 import type { QuickAdd } from '@/lib/db/quickAdds'
-import { formatMacros, type LaneMacros } from '@/lib/plan/macros'
+import { hasGoals } from '@/lib/plan/goals'
+import { formatMacros, type LaneMacros, type Macros } from '@/lib/plan/macros'
+import GoalBars from './GoalBars'
 import type { Member } from '@/lib/db/household-shared'
 import { poolRowState, sortPoolRows, isPlannable } from '@/lib/plan/servings'
 import { MEALS, planHref, type PlanWindow } from './window'
@@ -448,6 +450,7 @@ export default function PlanBoard({
                               : `${heading} macros, ${lane.member.name}`
                           }
                           household={members.length > 0}
+                          goals={lane.member?.goals ?? null}
                         />
                       </div>
                     ))}
@@ -572,17 +575,21 @@ function LaneTotal({
   macros,
   label,
   household,
+  goals,
 }: {
   /** Undefined when nothing is planned. */
   macros: LaneMacros | undefined
   label: string
   /** There is a name column to stay clear of. */
   household: boolean
+  /** Null for a lane that is nobody's. */
+  goals: Macros | null
 }) {
   if (macros === undefined) return null
   const { totals, gaps } = macros
+  const compared = goals !== null && hasGoals(goals)
   return (
-    <p
+    <div
       role="note"
       aria-label={label}
       className={cn(
@@ -590,17 +597,18 @@ function LaneTotal({
         household ? 'sm:col-start-2 sm:col-end-[-1]' : 'sm:col-span-full',
       )}
     >
-      {totals !== null && (
+      {compared && <GoalBars totals={totals} goals={goals} />}
+      {totals !== null && !compared && (
         <span className="font-medium text-(--color-ink)">&asymp; {formatMacros(totals)}</span>
       )}
       {gaps.length > 0 && (
         <span>
-          {totals !== null && ' · '}
+          {totals !== null && !compared && ' · '}
           {totals === null ? 'No macros: ' : 'Partial: '}
           {gaps.map((gap) => `${gap.name} (${gap.reason})`).join(', ')}
         </span>
       )}
-    </p>
+    </div>
   )
 }
 

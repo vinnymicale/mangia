@@ -1,4 +1,6 @@
 import type { DietConfig } from '@/lib/config'
+import { averageFit, goalFit, type GoalPerson } from './goals'
+import { NO_MACROS, pickMacros, type Macros } from './macros'
 
 /**
  * Ranks the library for one week's shop. Pure: everything it weighs is passed
@@ -23,6 +25,10 @@ export const WEIGHTS = {
   ],
   /** Taken off for each dish already picked with the same protein. */
   repeatProtein: -12,
+  /** A perfect fit for everyone's goals. More than any sale, so goals lead. */
+  goalFit: 60,
+  /** From here up, fitting the goals is worth saying. */
+  goalFitWorthSaying: 0.9,
 } as const
 
 const DAY_MS = 86_400_000
@@ -34,7 +40,7 @@ export interface SuggestRecipe {
   /** In recipe order: the first meat is the main one. */
   ingredients: { id: string; name: string; category: string | null }[]
   /** Per serving. Null when it is not known per serving. */
-  nutrition: { protein: number | null; fiber: number | null; sugar: number | null } | null
+  nutrition: Partial<Macros & { sugar: number | null }> | null
   lastUsed: { on: Date; how: 'cooked' | 'planned' } | null
 }
 
@@ -60,6 +66,17 @@ export interface SuggestInput {
   limit: number
   /** What the cook swapped, oldest first. */
   swaps?: Swap[]
+  /** Those with goals to choose for. With none, goals play no part. */
+  people?: GoalPerson[]
+  /** How many times over a picked recipe is being made, when not once. */
+  pickedTimes?: Map<string, number>
+  /** Points of the caller's own, added to a recipe's score. */
+  adjust?: (id: string) => number
+  /**
+   * The suggestions are being taken as a set, not offered one by one, so each
+   * should make up for those chosen before it.
+   */
+  asSet?: boolean
 }
 
 /** One suggestion turned down for another recipe. */
@@ -93,6 +110,25 @@ export interface HiddenRecipe {
   id: string
   title: string
   reason: string
+}
+
+const servingOf = (recipe: SuggestRecipe): Macros | null =>
+  recipe.nutrition && pickMacros({ ...NO_MACROS, ...recipe.nutrition })
+
+/** "Fits Vinny's goals: 54 g protein, 15 g fat", or null when it suits nobody. */
+function goalReason(recipe: SuggestRecipe, people: GoalPerson[]): string | null {
+  const serving = servingOf(recipe)
+  if (serving === null) return null
+  const suited = people.filter(
+    (person) => (goalFit(serving, person) ?? 0) >= WEIGHTS.goalFitWorthSaying,
+  )
+  if (suited.length === 0) return null
+  const names = suited.map((person) => `${person.name}'s`)
+  const whose = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  const facts = (['protein', 'fat', 'fiber'] as const).flatMap((key) =>
+    serving[key] === null ? [] : [`${Math.round(serving[key])} g ${key}`],
+  )
+  return `Fits ${whose} goals${facts.length > 0 ? `: ${facts.join(', ')}` : ''}`
 }
 
 const slug = (text: string) => text.trim().toLowerCase().replace(/[\s_]+/g, '-')
@@ -211,6 +247,9 @@ function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
   }
   score += Math.min(WEIGHTS.otherIngredientsCap, others)
 
+  const fits = goalReason(recipe, input.people ?? [])
+  if (fits !== null) reasons.push(fits)
+
   const history = historyOf(recipe, input.on)
   score += history.points
   if (history.reason !== null) reasons.push(history.reason)
@@ -219,11 +258,11 @@ function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
   const prefers = (preference: DietConfig['prefer'][number]) => input.diet.prefer.includes(preference)
   if (prefers('high-protein') && protein !== null && protein >= WEIGHTS.protein.atLeast) {
     score += WEIGHTS.protein.points
-    reasons.push(`${Math.round(protein)} g protein`)
+    if (fits === null) reasons.push(`${Math.round(protein)} g protein`)
   }
   if (prefers('high-fiber') && fiber !== null && fiber >= WEIGHTS.fiber.atLeast) {
     score += WEIGHTS.fiber.points
-    reasons.push(`${Math.round(fiber)} g fiber`)
+    if (fits === null) reasons.push(`${Math.round(fiber)} g fiber`)
   }
   if (prefers('low-sugar') && sugar !== null && sugar > WEIGHTS.sugar.over) {
     score += WEIGHTS.sugar.points
@@ -273,12 +312,23 @@ export function suggestRecipes(input: SuggestInput): {
   const take = (protein: string | null) => {
     if (protein !== null) taken.set(protein, (taken.get(protein) ?? 0) + 1)
   }
+  const people = input.people ?? []
+  // One serving of each thing already chosen, which the next should balance.
+  const basket: Macros[] = []
+  const goalPoints = ({ recipe }: Scored) => {
+    const serving = people.length === 0 ? null : servingOf(recipe)
+    return serving === null ? 0 : (averageFit(serving, people, basket) ?? 0) * WEIGHTS.goalFit
+  }
 
   for (const recipe of input.recipes) {
     const scored = scoreRecipe(recipe, input)
+    scored.score += input.adjust?.(recipe.id) ?? 0
     if (input.pickedIds.has(recipe.id)) {
       // What the cook already chose counts towards the spread too.
       take(scored.protein)
+      const serving = servingOf(recipe)
+      const times = input.pickedTimes?.get(recipe.id) ?? 1
+      if (serving !== null) for (let i = 0; i < times; i++) basket.push(serving)
       continue
     }
     const problem = dietProblem(recipe, input.diet)
@@ -307,6 +357,7 @@ export function suggestRecipes(input: SuggestInput): {
         ...scored,
         score:
           scored.score +
+          goalPoints(scored) +
           (scored.protein === null ? 0 : (taken.get(scored.protein) ?? 0) * WEIGHTS.repeatProtein),
       }))
       .sort(compare)
@@ -317,11 +368,16 @@ export function suggestRecipes(input: SuggestInput): {
     const shown =
       replacement !== undefined && replacements.has(replacement) ? eligible.get(replacement)! : best
     take(shown.protein)
-    chosen.push({ slot, score: shown.score, shown })
+    const serving = input.asSet ? servingOf(shown.recipe) : null
+    if (serving !== null) basket.push(serving)
+    chosen.push({ slot, score: shown === best ? best.score : shown.score + goalPoints(shown), shown })
   }
 
   const onPage = new Set(chosen.map(({ shown }) => shown.recipe.id))
-  const others = remaining.filter((scored) => !onPage.has(scored.recipe.id)).sort(compare)
+  const others = remaining
+    .filter((scored) => !onPage.has(scored.recipe.id))
+    .map((scored) => ({ ...scored, score: scored.score + goalPoints(scored) }))
+    .sort(compare)
   const suggestions = chosen.map(({ slot, score, shown }): Suggestion => ({
     id: shown.recipe.id,
     slot,

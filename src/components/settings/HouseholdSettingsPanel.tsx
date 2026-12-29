@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { Outcome } from './SettingsParts'
 import { MemberAvatar } from '@/components/MemberAvatar'
 import type { Member } from '@/lib/db/household-shared'
+import MemberGoals from './MemberGoals'
 
 /**
  * The people the cook plans for. With nobody here the planner keeps one slot
@@ -159,7 +160,8 @@ export function HouseholdSettingsPanel({ initial }: { initial: Member[] }) {
         </h2>
         <p className="text-[13px] text-(--color-ink-2)">
           Everyone you plan meals for. The Plan page gives each person their own lane in every
-          meal, so a week can feed people differently.
+          meal, so a week can feed people differently. With daily goals set, recipes are suggested to
+          fit them and the Plan page shows how close each day comes.
         </p>
       </div>
 
@@ -284,6 +286,22 @@ export function HouseholdSettingsPanel({ initial }: { initial: Member[] }) {
                   Remove
                 </button>
               </div>
+
+              <MemberGoals
+                member={member}
+                busy={busy}
+                onSave={(goals) =>
+                  send(
+                    `/api/household/${member.id}`,
+                    {
+                      method: 'PATCH',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({ goals }),
+                    },
+                    'Those goals could not be saved.',
+                  )
+                }
+              />
 
               {/*
                 The confirmation names the consequence rather than asking "are

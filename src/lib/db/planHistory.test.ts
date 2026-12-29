@@ -32,7 +32,7 @@ const OLD_TUE = day('2026-11-24')
 const NOW = day('2026-12-30')
 const THIS = day('2026-12-28')
 const THIS_TUE = day('2026-12-29')
-const SHAKE = { name: 'Protein shake', kcal: 160, protein: 30, carbs: 4, fat: 3 }
+const SHAKE = { name: 'Protein shake', kcal: 160, protein: 30, carbs: 4, fat: 3, fiber: 0 }
 
 const add = (weekStart: Date, name: string, extra: object = {}) =>
   plan.createPlanItem({ weekStart, name, kind: 'manual', source: 'manual', ...extra })
@@ -192,7 +192,7 @@ describe('quick adds', () => {
 })
 
 describe('daily macros', () => {
-  const override = { create: { kcal: 600, protein: 40, carbs: 50, fat: 20 } }
+  const override = { create: { kcal: 600, protein: 40, carbs: 50, fat: 20, fiber: 0 } }
 
   it('adds up each person apart, one serving a slot', async () => {
     const [emily, vinny] = await Promise.all(
@@ -210,7 +210,7 @@ describe('daily macros', () => {
     const { macros } = await week(THIS)
     expect(macros[laneKey(THIS, emily.id)].totals?.kcal).toBe(600)
     expect(macros[laneKey(THIS, vinny.id)]).toEqual({
-      totals: { kcal: 760, protein: 70, carbs: 54, fat: 23 },
+      totals: { kcal: 760, protein: 70, carbs: 54, fat: 23, fiber: 0 },
       gaps: [],
     })
     expect(macros[laneKey(THIS_TUE, vinny.id)]).toBeUndefined()
@@ -220,7 +220,7 @@ describe('daily macros', () => {
     const rice = await db.ingredient.create({
       data: {
         name: 'rice',
-        nutrition: { create: { kcal: 350, protein: 7, carbs: 80, fat: 1, source: 'usda' } },
+        nutrition: { create: { kcal: 350, protein: 7, carbs: 80, fat: 1, fiber: 1, source: 'usda' } },
       },
     })
     const make = (title: string, servings: number | null) =>

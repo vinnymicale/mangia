@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { deleteMember, moveMember, reorderMembers, updateMember } from '@/lib/db/household'
+import { deleteMember, moveMember, reorderMembers, setMemberGoals, updateMember } from '@/lib/db/household'
 
 const MAX_NAME = 40
+
+// Above zero: a goal of nothing is no goal, which is what null says.
+const goal = z.number().finite().positive().max(20_000).nullable()
+const goalsSchema = z.object({ kcal: goal, protein: goal, carbs: goal, fat: goal, fiber: goal })
 
 /**
  * A rename, or a reorder by one of two routes.
@@ -17,9 +21,10 @@ const patchSchema = z
     name: z.string().trim().min(1).max(MAX_NAME).optional(),
     move: z.enum(['up', 'down']).optional(),
     toIndex: z.number().int().min(0).optional(),
+    goals: goalsSchema.optional(),
   })
   .refine(
-    (body) => body.name !== undefined || body.move !== undefined || body.toIndex !== undefined,
+    (body) => Object.values(body).some((value) => value !== undefined),
     'nothing to change',
   )
 
@@ -40,10 +45,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'That is not a usable change.' }, { status: 400 })
   }
 
-  const { name, move, toIndex } = parsed.data
+  const { name, move, toIndex, goals } = parsed.data
   try {
     if (move !== undefined) await moveMember(id, move)
     if (toIndex !== undefined) await reorderMembers(id, toIndex)
+    if (goals !== undefined) await setMemberGoals(id, goals)
     if (name !== undefined) await updateMember(id, { name })
   } catch {
     return NextResponse.json({ error: 'That person is no longer here.' }, { status: 404 })

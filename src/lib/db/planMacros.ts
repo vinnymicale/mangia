@@ -2,12 +2,17 @@ import { db } from './client'
 import { getNutritionData } from './nutrition'
 import { computeRecipeNutrition } from '@/lib/nutrition/compute'
 import { pickNutrients } from '@/lib/nutrition/types'
-import { MACRO_KEYS, pickMacros, type Macros, type SlotMacros } from '@/lib/plan/macros'
+import { MACRO_KEYS, MACRO_LABELS, pickMacros, type Macros, type SlotMacros } from '@/lib/plan/macros'
 
 function withGap(macros: Macros, gap: string | null, none: string): SlotMacros {
   if (MACRO_KEYS.every((key) => macros[key] === null)) return { macros: null, gap: none }
   if (gap !== null) return { macros, gap }
-  return { macros, gap: MACRO_KEYS.some((key) => macros[key] === null) ? 'some macros missing' : null }
+  const missing = MACRO_KEYS.filter((key) => macros[key] === null)
+  if (missing.length === 0) return { macros, gap: null }
+  return {
+    macros,
+    gap: missing.length === 1 ? `${MACRO_LABELS[missing[0]].toLowerCase()} not known` : 'some macros missing',
+  }
 }
 
 /**

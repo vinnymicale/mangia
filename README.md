@@ -255,8 +255,9 @@ lifts the limit.
   opens it for the servings planned.
   **Past weeks** finds an earlier week by recipe, name or favorite and copies its
   recipes, with or without the days they were on. Under each person's day is an
-  estimate of its calories and macros, counting each meal as one serving and
-  naming anything it could not count. **Quick adds** are things without a recipe,
+  estimate of its calories, macros and fiber, counting each meal as one serving and
+  naming anything it could not count. For someone with daily goals in **Settings**,
+  it is shown against them. **Quick adds** are things without a recipe,
   like a protein shake, kept beside every week.
 - **List** — the one shopping list, kept going from week to week. Type things
   in, use **Add to list** on any recipe or its card, or fill it from a week's
@@ -267,11 +268,12 @@ lifts the limit.
   into another aisle, which is remembered. Show it as added or by aisle, and
   **Export** prints it in that order.
   **Plan this week's shop** loads the Market Basket flyer, lets you pick from
-  recipes that use what is on sale, and puts them on the list with the prices
-  marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
+  recipes that use what is on sale and fit your goals, or chooses the whole week
+  for you, and puts them on the list with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.
 - **Settings** — the LLM, the FoodData Central key, recipes per week and diet,
+  each person's daily goals,
   and backups. Its other tabs are **Staples & tags**, for what you always have on
   hand and for renaming and merging tags, and **Ingredients**, the nutrition
   values described above.

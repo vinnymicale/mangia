@@ -5,6 +5,8 @@
  * `config-shared`.
  */
 
+import type { Macros } from '@/lib/plan/macros'
+
 /** How many colours the lane palette cycles through (--p1..--p3). */
 export const PALETTE_SLOTS = 3
 
@@ -22,4 +24,6 @@ export interface Member {
   sortOrder: number
   /** How many planned meals would come off the calendar if this one went. */
   slotCount: number
+  /** What they aim for in a day. Null for any they have not set. */
+  goals: Macros
 }

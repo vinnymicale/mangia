@@ -16,6 +16,12 @@ them on the shopping list with the sale prices marked.
    the ones your recipes use. Until they are staples, every recipe asks for olive
    oil, and a sale on it counts as a reason to cook nearly everything.
 
+3. Optional: in **Settings**, under **Household**, set daily goals for anyone who
+   has them: calories, protein, carbs, fat and fiber. Suggestions then lead with
+   what fits, allowing for quick adds already planned that week, such as a shake.
+   With goals for two people, a recipe is judged on how well it suits both.
+   With none, nothing changes.
+
 ## Each week
 
 1. Open **List** and press **Plan this week's shop**. To shop ahead, press
@@ -31,6 +37,22 @@ them on the shopping list with the sale prices marked.
    back.
    Anything not suggested can be found under **All recipes**.
 5. Press **Add to shopping list**.
+
+### Letting it choose
+
+**Generate the week** fills the places left, using the same ranking with some
+chance added. Recipes planned in the two weeks before or after are left out while
+there are enough others. **Generate a different week** starts over, but leaves
+anything on the shopping list or on a day.
+
+Beside each pick in **Your week**:
+
+- **Swap** trades it for another recipe, or drops it and makes more of another
+  one you picked. Any days it was on follow the change.
+- **Double** makes it twice, for leftovers. It then fills two of the week's
+  places, and twice as much goes on the shopping list.
+
+Both stop once the recipe is on the shopping list.
 
 The recipes are ordinary entries on the Plan board, so it does not matter which
 page they were added from. An entry typed on the board counts as a recipe when

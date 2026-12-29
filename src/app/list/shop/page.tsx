@@ -7,7 +7,9 @@ import { getShopSuggestions, type ShopRecipe, type ShopSuggestions } from '@/lib
 import { formatFlyerDates } from '@/lib/flyer/flyer-shared'
 import { isoDay, parseIsoDay, startOfWeek, weekLabel } from '@/lib/plan/dates'
 import { cn, formatMinutes } from '@/lib/utils'
+import { placesFilled } from '@/lib/plan/servings'
 import AddRecipe from './AddRecipe'
+import GenerateWeek from './GenerateWeek'
 import RecipeBrowser from './RecipeBrowser'
 import SwapRecipe from './SwapRecipe'
 import TargetStepper from './TargetStepper'
@@ -18,11 +20,17 @@ export const dynamic = 'force-dynamic'
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-function factsOf(recipe: ShopRecipe): string {
+/** With goals to meet, the rest of the macros matter too. */
+function factsOf(recipe: ShopRecipe, goals: boolean): string {
   return [
     recipe.minutes > 0 ? formatMinutes(recipe.minutes) : null,
     recipe.kcal === null ? null : `${Math.round(recipe.kcal)} kcal`,
     recipe.protein === null ? null : `${Math.round(recipe.protein)} g protein`,
+    ...(goals
+      ? (['carbs', 'fat', 'fiber'] as const).map((key) =>
+          recipe[key] === null ? null : `${Math.round(recipe[key])} g ${key}`,
+        )
+      : []),
   ]
     .filter((fact) => fact !== null)
     .join(' · ')
@@ -59,6 +67,10 @@ export default async function ShopPage({
     getShopSuggestions(weekStart, now, swaps),
   ])
   const pickedIds = new Set(picks.map((pick) => pick.recipeId))
+  const target = ownTarget ?? config.plan.recipesPerWeek
+  const filled = picks
+    .filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
+    .reduce((sum, pick) => sum + placesFilled(pick.times), 0)
   const warning = shop.flyer && flyerWarning(shop.flyer)
   const heading = 'mb-3 text-xl font-bold'
 
@@ -80,7 +92,7 @@ export default async function ShopPage({
           <div className="grid gap-8 md:grid-cols-2">
             <section>
               <h2 className={heading}>How many recipes?</h2>
-              <TargetStepper key={week} week={week} target={ownTarget ?? config.plan.recipesPerWeek} />
+              <TargetStepper key={week} week={week} target={target} />
               <p className="mt-2 text-[13px] text-(--color-ink-2)">
                 For this week only. The usual number is in{' '}
                 <Link className="underline underline-offset-2" href="/settings">
@@ -88,6 +100,12 @@ export default async function ShopPage({
                 </Link>
                 .
               </p>
+              <GenerateWeek
+                week={week}
+                left={Math.max(0, target - filled)}
+                replaceable={picks.filter((pick) => pick.changeable && !pick.onDay).length}
+                started={filled > 0}
+              />
             </section>
 
             <section>
@@ -140,7 +158,7 @@ export default async function ShopPage({
                         {recipe.title}
                       </Link>
                     </h3>
-                    <p className="tnum text-[12px] text-(--color-ink-2)">{factsOf(recipe)}</p>
+                    <p className="tnum text-[12px] text-(--color-ink-2)">{factsOf(recipe, shop.goals)}</p>
                     <ul className="flex-1 space-y-0.5 text-[13px]">
                       {recipe.reasons.map((reason) => (
                         <li key={reason}>{reason}</li>
@@ -160,7 +178,7 @@ export default async function ShopPage({
                             recipes: item.recipes.map((other) => ({
                               id: other.id,
                               title: other.title,
-                              facts: factsOf(other),
+                              facts: factsOf(other, shop.goals),
                             })),
                           }))}
                         />
@@ -199,7 +217,7 @@ export default async function ShopPage({
                 id: recipe.id,
                 title: recipe.title,
                 servings: recipe.servings,
-                facts: factsOf(recipe),
+                facts: factsOf(recipe, shop.goals),
                 tags: recipe.tags,
                 ingredients: recipe.ingredients,
                 picked: pickedIds.has(recipe.id),
@@ -208,7 +226,16 @@ export default async function ShopPage({
           </section>
         </div>
 
-        <YourWeek week={week} target={ownTarget ?? config.plan.recipesPerWeek} picks={picks} />
+        <YourWeek
+          week={week}
+          target={target}
+          picks={picks}
+          options={shop.suggestions.map((recipe) => ({
+            id: recipe.id,
+            title: recipe.title,
+            facts: factsOf(recipe, shop.goals),
+          }))}
+        />
       </div>
     </div>
   )
