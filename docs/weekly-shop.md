@@ -20,7 +20,8 @@ them on the shopping list with the sale prices marked.
    has them: calories, protein, carbs, fat and fiber. Suggestions then lead with
    what fits, allowing for quick adds already planned that week, such as a shake.
    With goals for two people, a recipe is judged on how well it suits both.
-   With none, nothing changes.
+   With none, nothing changes. **Match macro goals**, beside **Suggested**, switches
+   this off and back on. It applies to every week, and to generating one.
 
 ## Each week
 

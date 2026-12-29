@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 // Far enough ahead that no other spec plans it. The e2e database persists
 // across a run, so names are unique and the household is put back afterwards.
 const WEEK = '2031-03-03'
+const LEFTOVERS_WEEK = '2031-03-10'
 
 test('sets goals, generates a week, and trades one pick for leftovers', async ({ page, request }) => {
   const stamp = Date.now()
@@ -10,14 +11,17 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
   const { id: memberId } = await (
     await request.post('/api/household', { data: { name: person } })
   ).json()
+  const dishes: { id: string; title: string }[] = []
   for (let i = 0; i < 6; i++) {
+    const title = `Goal dish ${i} ${stamp}`
     const response = await request.post('/api/recipes', {
       data: {
-        title: `Goal dish ${i} ${stamp}`, instructions: 'Cook.', servings: 2, tags: [],
+        title, instructions: 'Cook.', servings: 2, tags: [],
         ingredients: [{ quantity: 1, unit: 'cup', ingredient: `goal rice ${stamp}`, note: null, rawText: '1 cup rice', confidence: 'high' }],
       },
     })
     expect(response.ok(), await response.text()).toBe(true)
+    dishes.push({ id: (await response.json()).id, title })
   }
 
   try {
@@ -32,6 +36,16 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
     await request.put(`/api/plan/weeks/${WEEK}/target`, { data: { recipes: 4 } })
     await page.goto(`/list/shop?week=${WEEK}`)
     const week = page.getByRole('complementary', { name: 'Your week' })
+    const goals = page.getByRole('switch', { name: 'Match macro goals' })
+    await expect(goals).toBeChecked()
+    await goals.click()
+    await expect(goals).not.toBeChecked()
+    await expect(goals).toBeEnabled()
+    await page.reload()
+    await expect(goals).not.toBeChecked()
+    await goals.click()
+    await expect(goals).toBeChecked()
+    await expect(goals).toBeEnabled()
     await page.getByRole('button', { name: 'Generate the week' }).click()
     await expect(week.getByRole('status')).toHaveText('4 of 4 picked')
     await expect(week.getByRole('listitem')).toHaveCount(4)
@@ -41,13 +55,21 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
     await page.getByRole('dialog').getByRole('button', { name: /^Swap in/ }).first().click()
     await expect(week.getByRole('status')).toHaveText('4 of 4 picked')
 
-    // One for more of another: a recipe fewer, and still a full week.
-    await week.getByRole('button', { name: /^Swap .* in your week$/ }).first().click()
-    await page.getByRole('dialog').getByRole('button', { name: /^Make more/ }).first().click()
+    // One for more of another: a recipe fewer, and as many places filled. Its own
+    // week, since what gets generated can include recipes without servings.
+    for (const { id, title } of dishes.slice(0, 2)) {
+      await request.post('/api/plan/items', {
+        data: { weekStart: LEFTOVERS_WEEK, name: title, kind: 'recipe', source: 'mangia', recipeId: id, servings: 2 },
+      })
+    }
+    await page.goto(`/list/shop?week=${LEFTOVERS_WEEK}`)
+    await expect(week.getByRole('status')).toHaveText('2 of 8 picked')
+    await week.getByRole('button', { name: `Swap ${dishes[0].title} in your week` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: `Make more ${dishes[1].title}` }).click()
     await expect(week.getByText('Cook once, eat twice')).toBeVisible()
-    await expect(week.getByRole('status')).toHaveText('4 of 4 picked')
-    await week.getByRole('button', { name: /^Make .* once$/ }).click()
-    await expect(week.getByRole('status')).toHaveText('3 of 4 picked')
+    await expect(week.getByRole('status')).toHaveText('2 of 8 picked')
+    await week.getByRole('button', { name: `Make ${dishes[1].title} once` }).click()
+    await expect(week.getByRole('status')).toHaveText('1 of 8 picked')
 
     // The Plan page compares a day with the goals.
     const quick = await (

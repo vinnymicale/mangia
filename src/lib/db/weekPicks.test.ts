@@ -152,4 +152,12 @@ it('counts a planned shake towards the goals', async () => {
   const itemId = (await quickAddItem(shake.id, WEEK))!
   await db.planSlot.create({ data: { itemId, date: WEEK, meal: 'breakfast', memberId: member.id } })
   expect((await score()).reasons).toEqual(["Fits Vinny's goals: 32 g protein"])
+
+  // Switched off, it ranks as if nobody had any, but still knows they exist.
+  const { applySettings } = await import('@/lib/config')
+  await applySettings({ 'plan.suggestByGoals': 'off' })
+  const off = await suggest.getShopSuggestions(WEEK, NOW)
+  expect(off).toMatchObject({ goals: false, goalsSet: true })
+  expect(off.suggestions[0]).toMatchObject({ reasons: ['Not cooked yet'] })
+  await expect(applySettings({ 'plan.suggestByGoals': 'maybe' })).rejects.toThrow('on or off')
 })

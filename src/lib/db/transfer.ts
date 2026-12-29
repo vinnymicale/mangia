@@ -180,7 +180,7 @@ async function exportIngredientNutrition(): Promise<ExportedIngredientNutrition[
 
 /** Listed by hand, so a secret added later is left out unless someone puts it here. */
 const EXPORTED_SETTINGS: SettingKey[] = [
-  'plan.recipesPerWeek', 'diet.required', 'diet.avoid', 'diet.prefer',
+  'plan.recipesPerWeek', 'plan.suggestByGoals', 'diet.required', 'diet.avoid', 'diet.prefer',
 ]
 
 async function exportFlyerMatches(): Promise<ExportedFlyerMatch[]> {

@@ -10,6 +10,7 @@ import { cn, formatMinutes } from '@/lib/utils'
 import { placesFilled } from '@/lib/plan/servings'
 import AddRecipe from './AddRecipe'
 import GenerateWeek from './GenerateWeek'
+import GoalSwitch from './GoalSwitch'
 import RecipeBrowser from './RecipeBrowser'
 import SwapRecipe from './SwapRecipe'
 import TargetStepper from './TargetStepper'
@@ -138,9 +139,12 @@ export default async function ShopPage({
           </div>
 
           <section aria-labelledby="suggested">
-            <h2 className={heading} id="suggested">
-              Suggested
-            </h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+              <h2 className="text-xl font-bold" id="suggested">
+                Suggested
+              </h2>
+              {shop.goalsSet && <GoalSwitch on={shop.goals} />}
+            </div>
             {shop.suggestions.length === 0 ? (
               <p className="text-sm text-(--color-ink-2)">
                 {shop.library.length === 0

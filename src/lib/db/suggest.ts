@@ -45,8 +45,10 @@ export interface ShopSuggestions {
     alternatives: { product: string; ingredient: string; sale: string; recipes: ShopRecipe[] }[]
   })[]
   hidden: HiddenRecipe[]
-  /** Somebody has goals, so they are part of the ranking. */
+  /** Somebody has goals, and they are part of the ranking. */
   goals: boolean
+  /** Somebody has goals, whether or not they are being used. */
+  goalsSet: boolean
   library: ShopRecipe[]
 }
 
@@ -216,12 +218,13 @@ async function loadShop(week: Date, now: Date) {
     diet: config.diet,
     on,
     limit: LIMIT,
-    people,
+    // Switched off, the ranking is what it is for a household without goals.
+    people: config.plan.suggestByGoals ? people : [],
     pickedTimes: new Map(
       picks.flatMap((pick) => (pick.recipeId === null ? [] : [[pick.recipeId, placesFilled(pick.times)]])),
     ),
   }
-  return { input, library, nearby, flyer, open, picks, config }
+  return { input, library, nearby, flyer, open, picks, config, goalsSet: people.length > 0 }
 }
 
 export async function getShopSuggestions(
@@ -229,7 +232,7 @@ export async function getShopSuggestions(
   now: Date,
   swaps: Swap[] = [],
 ): Promise<ShopSuggestions> {
-  const { input, library, flyer, open } = await loadShop(week, now)
+  const { input, library, flyer, open, goalsSet } = await loadShop(week, now)
   const { suggestions, hidden } = suggestRecipes({ ...input, swaps })
 
   return {
@@ -248,6 +251,7 @@ export async function getShopSuggestions(
     })),
     hidden,
     goals: (input.people ?? []).length > 0,
+    goalsSet,
     library: [...library.values()],
   }
 }

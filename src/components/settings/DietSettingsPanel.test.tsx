@@ -12,7 +12,7 @@ describe('DietSettingsPanel', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(
       <DietSettingsPanel
-        initial={{ plan: { recipesPerWeek: 8 }, diet: { required: [], avoid: ['peanut'], prefer: [] } }}
+        initial={{ plan: { recipesPerWeek: 8, suggestByGoals: true }, diet: { required: [], avoid: ['peanut'], prefer: [] } }}
       />,
     )
     await userEvent.type(screen.getByLabelText('Required tags'), 'Vegan')

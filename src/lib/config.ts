@@ -101,7 +101,11 @@ export interface ResolvedConfig {
     apiKey: string | null
     baseUrl: string
   }
-  plan: { recipesPerWeek: number }
+  plan: {
+    recipesPerWeek: number
+    /** Macro goals lead the suggestions, when somebody has any. */
+    suggestByGoals: boolean
+  }
   /** All empty until the cook says otherwise: nothing is hidden by default. */
   diet: DietConfig
 }
@@ -251,6 +255,7 @@ export async function resolveConfig(): Promise<ResolvedConfig> {
       recipesPerWeek: Math.floor(
         positiveNumber(all['plan.recipesPerWeek'], DEFAULT_RECIPES_PER_WEEK),
       ),
+      suggestByGoals: all['plan.suggestByGoals'].value !== 'off',
     },
     diet: {
       required: parseList(all['diet.required'].value),
@@ -372,6 +377,9 @@ export async function applySettings(update: SettingUpdate): Promise<void> {
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_RECIPES_PER_WEEK) {
         throw new Error(`Recipes per week must be a whole number from 1 to ${MAX_RECIPES_PER_WEEK}.`)
       }
+    }
+    if (key === 'plan.suggestByGoals' && value !== 'on' && value !== 'off') {
+      throw new Error('Suggesting by goals is either on or off.')
     }
     if (key === 'diet.prefer') {
       const unknown = parseList(value).find((part) => !isPreference(part))
