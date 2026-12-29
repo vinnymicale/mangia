@@ -468,12 +468,94 @@ export async function removeRecipeFromList(recipeId: string): Promise<void> {
   })
 }
 
+/** How a line for quick adds is counted. Not a unit any recipe uses. */
+const SERVINGS = 'serving'
+
+/**
+ * Generated quick adds still to come in a week, by name. The ones the cook put
+ * on days are left out: nobody asked for those to be shopped for.
+ */
+const generatedSides = (week: Date, now: Date) => {
+  const weekStart = startOfWeek(week)
+  const today = calendarDay(now)
+  return {
+    auto: true,
+    date: {
+      gte: today > weekStart ? today : weekStart,
+      lt: new Date(weekStart.getTime() + 7 * 86_400_000),
+    },
+    item: { quickAdd: { is: { staple: false } } },
+  } satisfies Prisma.PlanSlotWhereInput
+}
+
+export interface WeekSide {
+  name: string
+  servings: number
+  /** How many of those are not on the shopping list yet. */
+  fresh: number
+}
+
+/** What a week's goals need from the shop besides its recipes. Staples are left out. */
+export async function listWeekSides(week: Date, now: Date, tx: Tx = db): Promise<WeekSide[]> {
+  const slots = await tx.planSlot.findMany({
+    where: generatedSides(week, now),
+    select: { listedAt: true, item: { select: { name: true, quickAdd: { select: { name: true } } } } },
+    orderBy: { date: 'asc' },
+  })
+  const sides = new Map<string, WeekSide>()
+  for (const { listedAt, item } of slots) {
+    const name = item.quickAdd?.name ?? item.name
+    const side = sides.get(name) ?? { name, servings: 0, fresh: 0 }
+    side.servings += 1
+    if (listedAt === null) side.fresh += 1
+    sides.set(name, side)
+  }
+  return [...sides.values()]
+}
+
+/** One line for each quick add, with the servings the week needs. */
+async function addSides(tx: Tx, week: Date, now: Date): Promise<void> {
+  const sides = (await listWeekSides(week, now, tx)).filter((side) => side.fresh > 0)
+  if (sides.length === 0) return
+  await ensureList(tx)
+  for (const { name, fresh } of sides) {
+    const line = await tx.shoppingListItem.findFirst({
+      where: { listId: LIST_ID, manualText: name, unit: SERVINGS, checked: false },
+    })
+    if (line !== null) {
+      await tx.shoppingListItem.update({
+        where: { id: line.id },
+        data: { quantity: (line.quantity ?? 0) + fresh },
+      })
+      continue
+    }
+    const last = await tx.shoppingListItem.aggregate({
+      where: { listId: LIST_ID },
+      _max: { sortOrder: true },
+    })
+    await tx.shoppingListItem.create({
+      data: {
+        listId: LIST_ID,
+        manualText: name,
+        quantity: fresh,
+        unit: SERVINGS,
+        sortOrder: (last._max.sortOrder ?? -1) + 1,
+      },
+    })
+  }
+  await tx.planSlot.updateMany({
+    where: { ...generatedSides(week, now), listedAt: null },
+    data: { listedAt: now },
+  })
+}
+
 /**
  * Puts a week's planned recipes on the list, each once however often this is
  * asked, for the servings planned that week. A recipe already added from its own page is not added again, but only
  * while none of it is bought: anything less may be left over from another
- * week, and a doubled line is easier to spot than a missing one. Returns how
- * many recipes were new.
+ * week, and a doubled line is easier to spot than a missing one. The quick adds
+ * generated to go with them come too, unless they are staples. Returns how many
+ * recipes were new.
  */
 export async function addWeekToList(week: Date, now: Date): Promise<number> {
   return db.$transaction(async (tx) => {
@@ -502,6 +584,7 @@ export async function addWeekToList(week: Date, now: Date): Promise<number> {
       where: { id: { in: fresh.map((pick) => pick.itemId) } },
       data: { listedAt: now },
     })
+    await addSides(tx, week, now)
     return adding.length
   }, SLOW)
 }
@@ -643,6 +726,17 @@ export async function clearCheckedItems(): Promise<number> {
 export async function clearList(): Promise<number> {
   return db.$transaction(async (tx) => {
     await unlistPlanned(tx, [...(await recipesOnList(tx)).keys()])
+    const unbought = await tx.shoppingListItem.findMany({
+      where: { listId: LIST_ID, checked: false, unit: SERVINGS, manualText: { not: null } },
+      select: { manualText: true },
+    })
+    await tx.planSlot.updateMany({
+      where: {
+        listedAt: { not: null },
+        item: { quickAdd: { is: { name: { in: unbought.flatMap((line) => line.manualText ?? []) } } } },
+      },
+      data: { listedAt: null },
+    })
     const { count } = await tx.shoppingListItem.deleteMany({ where: { listId: LIST_ID } })
     return count
   }, SLOW)

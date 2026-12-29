@@ -3,6 +3,8 @@ import { BackLink, PageTitle, card } from '@/components/ui'
 import LoadFlyer from '@/app/list/flyer/LoadFlyer'
 import { flyerUrl, resolveConfig } from '@/lib/config'
 import { getWeekTarget, listWeekRecipes } from '@/lib/db/plan'
+import { listWeekSides } from '@/lib/db/shoppingList'
+import { replaceableItems } from '@/lib/db/weekDays'
 import { getShopSuggestions, type ShopRecipe, type ShopSuggestions } from '@/lib/db/suggest'
 import { formatFlyerDates } from '@/lib/flyer/flyer-shared'
 import { isoDay, parseIsoDay, startOfWeek, weekLabel } from '@/lib/plan/dates'
@@ -61,11 +63,13 @@ export default async function ShopPage({
   const week = isoDay(weekStart)
   const weekAway = (weeks: number) => isoDay(new Date(weekStart.getTime() + weeks * 7 * 86_400_000))
 
-  const [config, ownTarget, picks, shop] = await Promise.all([
+  const [config, ownTarget, picks, shop, replaceable, sides] = await Promise.all([
     resolveConfig(),
     getWeekTarget(weekStart),
     listWeekRecipes(weekStart),
     getShopSuggestions(weekStart, now, swaps),
+    replaceableItems(weekStart, now),
+    listWeekSides(weekStart, now),
   ])
   const pickedIds = new Set(picks.map((pick) => pick.recipeId))
   const target = ownTarget ?? config.plan.recipesPerWeek
@@ -104,7 +108,7 @@ export default async function ShopPage({
               <GenerateWeek
                 week={week}
                 left={Math.max(0, target - filled)}
-                replaceable={picks.filter((pick) => pick.changeable && !pick.onDay).length}
+                replaceable={replaceable.length}
                 started={filled > 0}
               />
             </section>
@@ -234,6 +238,7 @@ export default async function ShopPage({
           week={week}
           target={target}
           picks={picks}
+          sides={sides}
           options={shop.suggestions.map((recipe) => ({
             id: recipe.id,
             title: recipe.title,

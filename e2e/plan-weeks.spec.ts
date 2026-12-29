@@ -80,8 +80,15 @@ test('puts a quick add on several days and totals each day', async ({ page }) =>
 
   // It is offered in the week after as well.
   const list = week.getByRole('list', { name: 'Quick adds' })
-  await expect(list.getByText(shake)).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Quick adds' }).nth(1).getByText(shake)).toBeVisible()
+  const search = page.getByRole('searchbox', { name: 'Search quick adds' })
+  await expect(list).toHaveCount(0)
+  await search.nth(1).fill(shake)
+  await expect(page.getByRole('list', { name: 'Quick adds' }).getByText(shake)).toBeVisible()
+  await search.nth(1).fill('nothing like it')
+  await expect(page.getByText('No quick add by that name.')).toBeVisible()
+  // Opening one week's closes the other's.
+  await search.first().fill(shake)
+  await expect(list.getByRole('listitem')).toHaveCount(1)
 
   // One tap to pick it up, then a tap a day.
   await list.getByRole('button', { name: `Select ${shake}` }).click()
@@ -91,14 +98,27 @@ test('puts a quick add on several days and totals each day', async ({ page }) =>
     await day.getByRole('button', { name: /breakfast$/ }).click()
     await expect(day.getByRole('button', { name: /breakfast$/ })).toContainText(shake)
   }
+  await expect(list).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(wed.getByRole('note')).toContainText('≈ 160 kcal · 30 g protein · 4 g carbs · 3 g fat')
 
   // Gone from the list, still on the days.
-  await list.getByRole('button', { name: `Edit ${shake}` }).click()
-  await list.getByRole('button', { name: `Delete ${shake}` }).click()
-  await list.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(list.getByText(shake)).toHaveCount(0)
+  const edit = async () => {
+    await search.first().fill(shake)
+    await list.getByRole('button', { name: `Edit ${shake}` }).click()
+  }
+  await edit()
+  await week.getByLabel('Staple: leave it off the shopping list').check()
+  await week.getByLabel('lunch', { exact: true }).uncheck()
+  await week.getByRole('button', { name: 'Save quick add' }).click()
+  await expect(week.getByLabel('Quick add name')).toHaveCount(0)
+  await edit()
+  await expect(week.getByLabel('Staple: leave it off the shopping list')).toBeChecked()
+  await expect(week.getByLabel('lunch', { exact: true })).not.toBeChecked()
+  await expect(week.getByLabel('dinner', { exact: true })).toBeChecked()
+  await week.getByRole('button', { name: `Delete ${shake}` }).click()
+  await week.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(week.getByLabel('Quick add name')).toHaveCount(0)
   await expect(thu.getByRole('button', { name: /breakfast$/ })).toContainText(shake)
 
   for (const day of [wed, thu]) {

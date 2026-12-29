@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { button } from '@/components/ui'
 
-/** Chooses the week's recipes in one go. Each can be swapped afterwards. */
+/** Chooses the week's recipes and puts them on its days. Each can be swapped afterwards. */
 export default function GenerateWeek({
   week,
   left,
@@ -22,11 +23,13 @@ export default function GenerateWeek({
   const router = useRouter()
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
   const [busy, startTransition] = useTransition()
 
   function generate(mode: 'fill' | 'replace') {
     setConfirming(false)
     setMessage(null)
+    setDone(null)
     startTransition(async () => {
       const response = await fetch(`/api/plan/weeks/${week}/generate`, {
         method: 'POST',
@@ -37,8 +40,19 @@ export default function GenerateWeek({
         setMessage('Could not generate the week.')
         return
       }
-      const { added } = (await response.json()) as { added: number }
+      const { added, meals, sides } = (await response.json()) as {
+        added: number
+        meals: number
+        sides: number
+      }
       if (added === 0) setMessage('There are no other recipes to choose from.')
+      else if (meals === 0) setDone('This week has no empty meals left, so they are on no day yet.')
+      else {
+        setDone(
+          `Planned ${meals} ${meals === 1 ? 'meal' : 'meals'}` +
+            (sides === 0 ? '.' : `, with ${sides} quick ${sides === 1 ? 'add' : 'adds'} to reach your goals.`),
+        )
+      }
       router.refresh()
     })
   }
@@ -85,7 +99,15 @@ export default function GenerateWeek({
       </div>
       {confirming && (
         <p className="mt-2 text-[13px] text-(--color-ink-2)">
-          Anything on the shopping list or on a day stays.
+          Anything on the shopping list, or that you put on a day yourself, stays.
+        </p>
+      )}
+      {done !== null && (
+        <p className="mt-2 text-[13px]" role="status">
+          {done}{' '}
+          <Link className="underline underline-offset-2" href={`/plan?from=${week}`}>
+            See the days
+          </Link>
         </p>
       )}
       {message !== null && (

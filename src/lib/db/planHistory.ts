@@ -163,7 +163,7 @@ export async function copyWeek(input: {
     }
 
     let recipes = 0
-    const slots: { itemId: string; date: Date; meal: string; memberId: string | null; from: number }[] = []
+    const slots: { itemId: string; date: Date; meal: string; memberId: string | null; auto: boolean; from: number }[] = []
     for (const item of source) {
       let itemId = existing.get(keyOf(item))?.shift()
       if (itemId === undefined) {
@@ -188,17 +188,19 @@ export async function copyWeek(input: {
       for (const slot of item.slots) {
         const date = new Date(slot.date.getTime() + shift)
         if (taken.has(`${itemId}@${cell(date, slot.meal, slot.memberId)}`)) continue
-        slots.push({ itemId, date, meal: slot.meal, memberId: slot.memberId, from: slot.sortOrder })
+        slots.push({ itemId, date, meal: slot.meal, memberId: slot.memberId,
+          // Still to be shopped for. A recipe copied is a recipe chosen.
+          auto: slot.auto && item.kind === 'quick', from: slot.sortOrder })
       }
     }
 
     // A main and its side keep the order they had.
     slots.sort((a, b) => a.from - b.from)
-    for (const { itemId, date, meal, memberId } of slots) {
+    for (const { itemId, date, meal, memberId, auto } of slots) {
       const at = cell(date, meal, memberId)
       const sortOrder = nextOrder.get(at) ?? 0
       nextOrder.set(at, sortOrder + 1)
-      await tx.planSlot.create({ data: { itemId, date, meal, memberId, sortOrder } })
+      await tx.planSlot.create({ data: { itemId, date, meal, memberId, auto, sortOrder } })
     }
     return { recipes, meals: slots.length }
   })

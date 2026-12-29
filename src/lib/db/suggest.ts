@@ -4,12 +4,13 @@ import { listSales } from './flyerMatch'
 import { getNutritionData } from './nutrition'
 import { listMembers } from './household'
 import { getWeekTarget, listWeekRecipes, NOT_QUICK, titleKey } from './plan'
+import { balanceDays, placeWeek, replaceableItems } from './weekDays'
 import { resolveConfig } from '@/lib/config'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import type { FlyerStatus } from '@/lib/flyer/pick'
 import { computeRecipeNutrition } from '@/lib/nutrition/compute'
 import { pickNutrients } from '@/lib/nutrition/types'
-import { calendarDay, startOfWeek } from '@/lib/plan/dates'
+import { calendarDay, daysOfWeek, startOfWeek } from '@/lib/plan/dates'
 import { hasGoals, type GoalPerson } from '@/lib/plan/goals'
 import { MACRO_KEYS, NO_MACROS, pickMacros, type Macros } from '@/lib/plan/macros'
 import { placesFilled } from '@/lib/plan/servings'
@@ -65,6 +66,8 @@ async function goalPeople(weekStart: Date): Promise<GoalPerson[]> {
       memberId: { in: members.map((member) => member.id) },
       date: { gte: weekStart, lt: new Date(weekStart.getTime() + 7 * DAY_MS) },
       item: { kind: 'quick' },
+      // The generator's own answers are not habits to plan around.
+      auto: false,
     },
     select: { memberId: true, date: true, item: { select: { quickAdd: true } } },
   })
@@ -267,7 +270,9 @@ const LAST_RESORT = -1000
 
 /**
  * Picks recipes for the places a week has left. `replace` first takes out the
- * picks nothing depends on yet: not on the shopping list, and not on a day.
+ * picks nothing depends on yet: not on the shopping list, and not on a day
+ * somebody chose. What the week then has goes on its empty meals, with quick
+ * adds beside it where goals call for them.
  *
  * Uses the same ranking as the suggestions, plus some chance, and leaves
  * recipes from the weeks close by until last, so no two weeks come out alike.
@@ -277,17 +282,14 @@ export async function generateWeek(
   now: Date,
   mode: 'fill' | 'replace',
   random: () => number = Math.random,
-): Promise<{ added: number; removed: number }> {
+): Promise<{ added: number; removed: number; meals: number; sides: number }> {
   const weekStart = startOfWeek(week)
   const [{ input, library, nearby, picks, config }, ownTarget, free] = await Promise.all([
     loadShop(weekStart, now),
     getWeekTarget(weekStart),
-    db.planItem.findMany({
-      where: { weekStart, recipeId: { not: null }, listedAt: null, slots: { none: {} }, ...NOT_QUICK },
-      select: { id: true },
-    }),
+    replaceableItems(weekStart, now),
   ])
-  const freeIds = new Set(mode === 'replace' ? free.map((item) => item.id) : [])
+  const freeIds = new Set(mode === 'replace' ? free : [])
   const kept = picks.filter((pick) => !freeIds.has(pick.itemId))
   const keptIds = new Set(kept.flatMap((pick) => pick.recipeId ?? []))
   const replaced = new Set(input.pickedIds)
@@ -305,7 +307,7 @@ export async function generateWeek(
     adjust: (id) => random() * CHANCE + (nearby.has(id) || replaced.has(id) ? LAST_RESORT : 0),
   })
   // Nothing to put in their place: better the old picks than an empty week.
-  if (suggestions.length === 0) return { added: 0, removed: 0 }
+  if (suggestions.length === 0) return { added: 0, removed: 0, meals: 0, sides: 0 }
 
   await db.$transaction([
     db.planItem.deleteMany({ where: { id: { in: [...freeIds] } } }),
@@ -319,5 +321,7 @@ export async function generateWeek(
       })
     }),
   ])
-  return { added: suggestions.length, removed: freeIds.size }
+  const { meals, dates } = await placeWeek(weekStart, now)
+  const sides = await balanceDays(mode === 'replace' ? daysOfWeek(weekStart) : dates, now)
+  return { added: suggestions.length, removed: freeIds.size, meals, sides }
 }

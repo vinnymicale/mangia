@@ -337,6 +337,11 @@ model QuickAdd {
   carbs      Float?
   fat        Float?
   fiber      Float?
+  /// Always in the house, so it never goes on the shopping list.
+  staple     Boolean   @default(false)
+  /// The meals the week generator may put it beside to reach someone's goals,
+  /// comma separated. Empty is never.
+  autoMeals  String    @default("lunch,dinner")
   createdAt  DateTime  @default(now())
   /// Set when it is deleted. The row stays, so days it was already planned on
   /// keep their name and macros.
@@ -360,6 +365,12 @@ model PlanSlot {
   memberId  String?
   /// Several items can share a slot (a main and a side), so order matters.
   sortOrder Int      @default(0)
+  /// Put here by the week generator, which may take it off again. Moving a
+  /// recipe by hand makes it the cook's own.
+  auto      Boolean  @default(false)
+  /// When a generated quick add went on the shopping list. Recipes are listed
+  /// once for the week, on their PlanItem.
+  listedAt  DateTime?
 
   item   PlanItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
   member HouseholdMember? @relation(fields: [memberId], references: [id], onDelete: Cascade)

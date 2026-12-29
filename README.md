@@ -258,7 +258,8 @@ lifts the limit.
   estimate of its calories, macros and fiber, counting each meal as one serving and
   naming anything it could not count. For someone with daily goals in **Settings**,
   it is shown against them. **Quick adds** are things without a recipe,
-  like a protein shake, kept beside every week.
+  like a protein shake or a cup of rice, searched for beside every week. Each can
+  be marked as a staple, and says which meals a generated week may add it to.
 - **List** — the one shopping list, kept going from week to week. Type things
   in, use **Add to list** on any recipe or its card, or fill it from a week's
   plan. Ingredients merge across recipes, and staples are left off. Checked

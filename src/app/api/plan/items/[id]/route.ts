@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { deletePlanItem, setPlanItemServings } from '@/lib/db/plan'
+import { setPlanItemServings } from '@/lib/db/plan'
+import { removePick } from '@/lib/db/weekPicks'
 
 /**
  * Servings only. The rest of a pooled item is set when it is added and never
@@ -39,6 +40,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  await deletePlanItem(id)
+  await removePick(id)
   return NextResponse.json({ ok: true })
 }

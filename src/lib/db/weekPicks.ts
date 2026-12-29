@@ -1,4 +1,6 @@
 import { db } from './client'
+import { deletePlanItem } from './plan'
+import { balanceDays, generatedDates } from './weekDays'
 
 /**
  * Changes of mind about a week's recipes. Only before they are on the shopping
@@ -21,7 +23,7 @@ async function changeable(tx: Tx, id: string) {
 }
 
 /** Puts another recipe in a pick's place, on the same days and made as many times over. */
-export async function swapPick(id: string, recipeId: string): Promise<void> {
+export async function swapPick(id: string, recipeId: string, now = new Date()): Promise<void> {
   await db.$transaction(async (tx) => {
     const item = await changeable(tx, id)
     const recipe = await tx.recipe.findUnique({
@@ -42,14 +44,16 @@ export async function swapPick(id: string, recipeId: string): Promise<void> {
       },
     })
   })
+  await balanceDays(await generatedDates(id), now)
 }
 
 /**
  * Drops one pick and makes that much more of another, to eat as leftovers. The
  * days the dropped one was on become days for the leftovers.
  */
-export async function replaceWithLeftovers(id: string, fromId: string): Promise<void> {
+export async function replaceWithLeftovers(id: string, fromId: string, now = new Date()): Promise<void> {
   if (id === fromId) throw new PickError('Choose a different recipe to make more of.')
+  const dates = await generatedDates(id)
   await db.$transaction(async (tx) => {
     const dropped = await changeable(tx, id)
     const doubled = await changeable(tx, fromId)
@@ -73,4 +77,12 @@ export async function replaceWithLeftovers(id: string, fromId: string): Promise<
     await tx.planSlot.updateMany({ where: { itemId: id }, data: { itemId: fromId } })
     await tx.planItem.delete({ where: { id } })
   })
+  await balanceDays(dates, now)
+}
+
+/** Takes an entry off the week, and the quick adds chosen to go with it. */
+export async function removePick(id: string, now = new Date()): Promise<void> {
+  const dates = await generatedDates(id)
+  await deletePlanItem(id)
+  await balanceDays(dates, now)
 }

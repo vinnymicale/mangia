@@ -91,9 +91,9 @@ describe('generateWeek', () => {
     await library(8)
     await plan.setWeekTarget(WEEK, 5)
     await pick(await recipe('Stew'), 'Stew', { servings: 4 })
-    expect(await suggest.generateWeek(WEEK, NOW, 'fill')).toEqual({ added: 3, removed: 0 })
+    expect(await suggest.generateWeek(WEEK, NOW, 'fill')).toMatchObject({ added: 3, removed: 0 })
     expect(await week()).toHaveLength(4)
-    expect(await suggest.generateWeek(WEEK, NOW, 'fill')).toEqual({ added: 0, removed: 0 })
+    expect(await suggest.generateWeek(WEEK, NOW, 'fill')).toMatchObject({ added: 0, removed: 0 })
   })
 
   it('starts over without touching what is listed or on a day', async () => {
@@ -102,7 +102,7 @@ describe('generateWeek', () => {
     await pick(await recipe('Listed'), 'Listed', { listedAt: NOW })
     await slot(await pick(await recipe('Placed'), 'Placed'))
     await pick(await recipe('Loose'), 'Loose')
-    expect(await suggest.generateWeek(WEEK, NOW, 'replace')).toEqual({ added: 2, removed: 1 })
+    expect(await suggest.generateWeek(WEEK, NOW, 'replace')).toMatchObject({ added: 2, removed: 1 })
     const names = (await week()).map(([name]) => name)
     expect(names).toEqual(expect.arrayContaining(['Listed', 'Placed']))
     expect(names).not.toContain('Loose')
@@ -129,6 +129,144 @@ describe('generateWeek', () => {
       return (await week()).map(([name]) => name).sort()
     }
     expect(await once([0.9, 0.1, 0.2, 0.3])).not.toEqual(await once([0.1, 0.2, 0.9, 0.3]))
+  })
+})
+
+describe('the days of a generated week', () => {
+  const EMPTY = { kcal: null, protein: null, carbs: null, fat: null, fiber: null }
+  const RICE = { name: 'Rice', kcal: 205, protein: 4, carbs: 45, fat: 0.5, fiber: 0.6 }
+
+  const setUp = async (count: number) => {
+    const { createMember, setMemberGoals } = await import('./household')
+    const quick = await import('./quickAdds')
+    const vinny = (await createMember('Vinny')).id
+    const emily = (await createMember('Emily')).id
+    await setMemberGoals(vinny, { ...EMPTY, kcal: 2000, carbs: 250 })
+    for (let i = 0; i < count; i++) {
+      await db.recipeNutritionOverride.create({
+        data: { recipeId: await recipe(`Dish ${i}`), kcal: 500, protein: 40, carbs: 30, fat: 20, fiber: 5 },
+      })
+    }
+    await plan.setWeekTarget(NEXT, 7)
+    return { vinny, emily, quick }
+  }
+  const days = async () =>
+    (
+      await db.planSlot.findMany({
+        where: { date: { gte: NEXT } },
+        include: { item: true, member: true },
+        orderBy: [{ date: 'asc' }, { sortOrder: 'asc' }],
+      })
+    ).map((s) => ({
+      day: s.date.getUTCDate(), meal: s.meal, who: s.member?.name, name: s.item.name, kind: s.item.kind,
+    }))
+
+  it('gives everyone a dinner a day, and rice only to who is short of it', async () => {
+    const { vinny, quick } = await setUp(7)
+    const shake = await quick.createQuickAdd({ ...EMPTY, name: 'Shake', kcal: 240, protein: 48 })
+    await quick.createQuickAdd(RICE)
+    await plan.assignSlot({
+      itemId: (await quick.quickAddItem(shake.id, NEXT))!, date: NEXT, meal: 'dinner', memberId: vinny,
+    })
+    const result = await suggest.generateWeek(NEXT, NOW, 'fill')
+    expect(result).toMatchObject({ added: 7, meals: 7 })
+
+    const all = await days()
+    const recipes = all.filter((slot) => slot.kind === 'recipe')
+    expect(recipes).toHaveLength(14)
+    // The shake holds that dinner, so the seventh recipe goes to a lunch.
+    expect(all.filter((s) => s.day === 28 && s.meal === 'dinner')).toEqual([
+      expect.objectContaining({ name: 'Shake' }),
+    ])
+    expect(recipes.filter((slot) => slot.meal === 'lunch')).toHaveLength(2)
+    const rice = all.filter((slot) => slot.name === 'Rice')
+    expect(rice.length).toBe(result.sides - all.filter((s) => s.name === 'Shake').length + 1)
+    expect(new Set(rice.map((slot) => slot.who))).toEqual(new Set(['Vinny']))
+  })
+
+  it('has breakfast be a quick add meant for it, unless there is one already', async () => {
+    const { vinny, quick } = await setUp(7)
+    const shake = await quick.createQuickAdd({
+      ...EMPTY, name: 'Shake', kcal: 240, protein: 48, carbs: 6, autoMeals: ['breakfast'],
+    })
+    await plan.assignSlot({
+      itemId: (await quick.quickAddItem(shake.id, NEXT))!, date: NEXT, meal: 'breakfast', memberId: vinny,
+    })
+    expect(await suggest.generateWeek(NEXT, NOW, 'fill')).toMatchObject({ meals: 7, sides: 6 })
+    const shakes = (await days()).filter((slot) => slot.name === 'Shake')
+    expect(shakes.map((slot) => slot.day)).toEqual([28, 29, 30, 31, 1, 2, 3])
+    expect(new Set(shakes.map((slot) => slot.meal))).toEqual(new Set(['breakfast']))
+  })
+
+  it('adds no quick adds when goals are switched off', async () => {
+    const { quick } = await setUp(7)
+    await quick.createQuickAdd(RICE)
+    await db.setting.create({ data: { key: 'plan.suggestByGoals', value: 'off' } })
+    try {
+      expect(await suggest.generateWeek(NEXT, NOW, 'fill')).toMatchObject({ meals: 7, sides: 0 })
+    } finally {
+      await db.setting.deleteMany()
+    }
+  })
+
+  it('starts over with what it placed itself, and keeps what was moved by hand', async () => {
+    const { quick } = await setUp(14)
+    await quick.createQuickAdd(RICE)
+    await suggest.generateWeek(NEXT, NOW, 'fill')
+    const mine = await db.planSlot.findFirstOrThrow({ where: { item: { kind: 'recipe' } }, include: { item: true } })
+    await plan.moveSlot(mine.id, { date: mine.date, meal: 'lunch', memberId: mine.memberId })
+    expect(await suggest.generateWeek(NEXT, NOW, 'replace')).toMatchObject({ added: 6, removed: 6 })
+    const all = await days()
+    expect(all.some((slot) => slot.name === mine.item.name && slot.meal === 'lunch')).toBe(true)
+    const rice = all.filter((slot) => slot.name === 'Rice').map((slot) => slot.day)
+    expect(new Set(rice).size).toBe(rice.length)
+  })
+
+  it('chooses quick adds again when a pick is swapped or taken out', async () => {
+    const { quick } = await setUp(7)
+    await quick.createQuickAdd(RICE)
+    await suggest.generateWeek(NEXT, NOW, 'fill')
+    const rice = async () => (await days()).filter((slot) => slot.name === 'Rice').length
+    expect(await rice()).toBe(7)
+    const [first, second] = await db.planItem.findMany({ where: { kind: 'recipe' } })
+    const heavy = await recipe('Heavy')
+    await db.recipeNutritionOverride.create({ data: { recipeId: heavy, kcal: 1500, carbs: 200 } })
+    await picks.swapPick(first.id, heavy, NOW)
+    expect(await rice()).toBe(6)
+    await picks.removePick(second.id, NOW)
+    expect(await rice()).toBe(5)
+  })
+
+  it('shops for generated quick adds once, and never for staples or ones put there by hand', async () => {
+    const list = await import('./shoppingList')
+    const { vinny, quick } = await setUp(7)
+    await quick.createQuickAdd(RICE)
+    const oil = await quick.createQuickAdd({ ...RICE, name: 'Pasta', staple: true })
+    const shake = await quick.createQuickAdd({ ...EMPTY, name: 'Shake', kcal: 240, protein: 48 })
+    await plan.assignSlot({
+      itemId: (await quick.quickAddItem(shake.id, NEXT))!, date: NEXT, meal: 'breakfast', memberId: vinny,
+    })
+    await suggest.generateWeek(NEXT, NOW, 'fill')
+    expect((await days()).some((slot) => slot.name === 'Pasta')).toBe(true)
+
+    const typed = async () =>
+      (await list.getShoppingList()).filter((i) => i.manualText).map((i) => [i.manualText, i.quantity, i.unit])
+    const wanted = (await days()).filter((slot) => slot.name === 'Rice').length
+    const shakes = (await days()).filter((slot) => slot.name === 'Shake').length - 1
+    const expected = expect.arrayContaining([['Rice', wanted, 'serving']])
+    await list.addWeekToList(NEXT, NOW)
+    expect(await typed()).toEqual(expected)
+    expect(await typed()).toHaveLength(shakes > 0 ? 2 : 1)
+    await list.addWeekToList(NEXT, NOW)
+    expect(await typed()).toEqual(expected)
+
+    // Cleared unbought, it can be put back.
+    await list.clearList()
+    await list.addWeekToList(NEXT, NOW)
+    expect(await typed()).toEqual(expected)
+    await list.clearList()
+
+    expect((await quick.updateQuickAdd(oil.id, { ...RICE, name: 'Pasta' }))?.staple).toBe(true)
   })
 })
 

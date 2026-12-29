@@ -7,6 +7,7 @@ import { ChevronUp } from 'lucide-react'
 import { button, card } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import type { WeekRecipe } from '@/lib/db/plan'
+import type { WeekSide } from '@/lib/db/shoppingList'
 import { placesFilled } from '@/lib/plan/servings'
 import PickRow, { type PickOption } from './PickRow'
 
@@ -18,11 +19,14 @@ export default function YourWeek({
   week,
   target,
   picks,
+  sides,
   options,
 }: {
   week: string
   target: number
   picks: WeekRecipe[]
+  /** Quick adds generated to go with them, to be shopped for. */
+  sides: WeekSide[]
   /** What could take a pick's place, best first. */
   options: PickOption[]
 }) {
@@ -35,7 +39,9 @@ export default function YourWeek({
   // the week, but there is nothing to count or shop for.
   const recipes = picks.filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
   const filled = recipes.reduce((sum, pick) => sum + placesFilled(pick.times), 0)
-  const fresh = picks.filter((pick) => pick.recipeId !== null && !pick.listed).length
+  const fresh =
+    picks.filter((pick) => pick.recipeId !== null && !pick.listed).length +
+    sides.filter((side) => side.fresh > 0).length
   const someListed = picks.some((pick) => pick.listed)
 
   async function addToList() {
@@ -112,6 +118,19 @@ export default function YourWeek({
               />
             ))}
           </ul>
+        )}
+        {sides.length > 0 && (
+          <div className="border-t border-(--color-border) px-5 py-4 text-[13px]">
+            <h3 className="font-semibold">Added for your goals</h3>
+            <ul aria-label="Added for your goals" className="mt-1 space-y-0.5 text-(--color-ink-2)">
+              {sides.map((side) => (
+                <li key={side.name} className="flex justify-between gap-3">
+                  <span>{side.name}</span>
+                  <span className="tnum shrink-0">×{side.servings}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <div className="border-t border-(--color-border) p-5 max-lg:hidden">
           {listAction(cn(button(), 'w-full'))}

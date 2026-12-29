@@ -46,12 +46,27 @@ chance added. Recipes planned in the two weeks before or after are left out whil
 there are enough others. When it goes by macro goals, recipes using something on
 sale come first as long as they fit about as well as the rest, with up to two of
 any one protein chosen that way. **Generate a different week** starts over, but leaves
-anything on the shopping list or on a day.
+anything on the shopping list, or that you put on a day yourself.
+
+The recipes also go onto the week's days on the **Plan** page: dinners first, then
+lunches, for everyone in the household. A meal that already has something in it is
+left alone, and so are meals that have passed. A recipe that makes enough for more
+than one meal fills a second one within three days.
+
+If someone has macro goals and **Match macro goals** is on, quick adds are put
+beside those recipes where that day would fall short, at most three to a meal and
+each once a day. A meal with nothing planned keeps its share of the day, so an open
+lunch does not mean a bigger dinner. In a quick add's settings, choose which meals it
+may be added to; with none ticked it never is. One for breakfast can fill an empty
+breakfast. **Add to shopping list** includes these
+quick adds, counted in servings, except the ones marked as staples. Ones you put on
+a day yourself are not added to the list.
 
 Beside each pick in **Your week**:
 
 - **Swap** trades it for another recipe, or drops it and makes more of another
-  one you picked. Any days it was on follow the change.
+  one you picked. Any days it was on follow the change, and the quick adds beside
+  it are chosen again.
 - **Double** makes it twice, for leftovers. It then fills two of the week's
   places, and twice as much goes on the shopping list.
 

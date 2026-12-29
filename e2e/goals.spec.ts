@@ -49,6 +49,13 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
     await page.getByRole('button', { name: 'Generate the week' }).click()
     await expect(week.getByRole('status')).toHaveText('4 of 4 picked')
     await expect(week.getByRole('listitem')).toHaveCount(4)
+    // They go straight onto days.
+    await expect(page.getByText(/^Planned \d+ meals/)).toBeVisible()
+    await page.getByRole('link', { name: 'See the days' }).click()
+    await expect(page).toHaveURL(new RegExp(`/plan\\?from=${WEEK}`))
+    const monday = page.locator(`[data-date="${WEEK}"]`)
+    await expect(monday.getByRole('button', { name: /^Remove / }).first()).toBeVisible()
+    await page.goto(`/list/shop?week=${WEEK}`)
 
     // One for another recipe.
     await week.getByRole('button', { name: /^Swap .* in your week$/ }).first().click()
@@ -81,7 +88,7 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
       data: { quickAddId: quick.id, date: WEEK, meal: 'breakfast', memberId },
     })
     await page.goto(`/plan?from=${WEEK}&weeks=1`)
-    const day = page.getByRole('note', { name: new RegExp(`macros, ${person}`) })
+    const day = page.getByRole('note', { name: new RegExp(`^Mon .* macros, ${person}`) })
     await expect(day).toContainText('Calories 240 / 2,400')
     await expect(day).toContainText('2,160 left')
     await expect(day).toContainText('Protein 171 / 180 g')

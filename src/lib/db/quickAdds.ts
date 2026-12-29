@@ -1,18 +1,32 @@
 import { db } from './client'
+import { MEALS, type Meal } from '@/app/plan/window'
 import { startOfWeek } from '@/lib/plan/dates'
 import { pickMacros, type Macros } from '@/lib/plan/macros'
 
 export interface QuickAdd extends Macros {
   id: string
   name: string
+  /** Always in the house, so never on the shopping list. */
+  staple: boolean
+  /** Meals the week generator may add it to, to reach someone's goals. */
+  autoMeals: Meal[]
 }
 
-type Input = Macros & { name: string }
+type Input = Macros & { name: string; staple?: boolean; autoMeals?: Meal[] }
 
-const toQuickAdd = (row: Input & { id: string }): QuickAdd => ({
+type Row = Macros & { id: string; name: string; staple: boolean; autoMeals: string }
+
+const toQuickAdd = (row: Row): QuickAdd => ({
   id: row.id,
   name: row.name,
+  staple: row.staple,
+  autoMeals: MEALS.filter((meal) => row.autoMeals.split(',').includes(meal)),
   ...pickMacros(row),
+})
+
+const toData = ({ autoMeals, ...input }: Input) => ({
+  ...input,
+  ...(autoMeals === undefined ? {} : { autoMeals: autoMeals.join(',') }),
 })
 
 export async function listQuickAdds(): Promise<QuickAdd[]> {
@@ -24,13 +38,13 @@ export async function listQuickAdds(): Promise<QuickAdd[]> {
 }
 
 export async function createQuickAdd(input: Input): Promise<QuickAdd> {
-  return toQuickAdd(await db.quickAdd.create({ data: input }))
+  return toQuickAdd(await db.quickAdd.create({ data: toData(input) }))
 }
 
 /** Null when it is gone. Days it is already planned on follow the change. */
 export async function updateQuickAdd(id: string, input: Input): Promise<QuickAdd | null> {
-  const { count } = await db.quickAdd.updateMany({ where: { id, archivedAt: null }, data: input })
-  return count === 0 ? null : { id, ...input }
+  const { count } = await db.quickAdd.updateMany({ where: { id, archivedAt: null }, data: toData(input) })
+  return count === 0 ? null : toQuickAdd(await db.quickAdd.findUniqueOrThrow({ where: { id } }))
 }
 
 /** Takes it off the list and leaves the days it is planned on alone. */

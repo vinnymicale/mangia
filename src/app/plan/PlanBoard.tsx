@@ -126,7 +126,8 @@ export default function PlanBoard({
   // Every lane of every meal is a place something can go. With nobody in the
   // household there is still one lane, hence the floor of 1.
   const capacity = 7 * MEALS.length * Math.max(members.length, 1)
-  const placed = Object.values(week.slots).reduce((sum, entries) => sum + entries.length, 0)
+  // A main and its side are one meal.
+  const placed = Object.values(week.slots).filter((entries) => entries.length > 0).length
   const tally = `${week.pool.length} ${week.pool.length === 1 ? 'item' : 'items'} \u00b7 ${placed} of ${capacity} meals planned`
 
   async function send(url: string, init: RequestInit, failure: string) {

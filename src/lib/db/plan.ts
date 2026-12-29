@@ -282,8 +282,6 @@ export interface WeekRecipe {
   recipeServings: number | null
   /** Still a free choice: from the library, and nothing bought for it yet. */
   changeable: boolean
-  /** On the calendar somewhere. */
-  onDay: boolean
 }
 
 /**
@@ -298,7 +296,6 @@ export async function listWeekRecipes(
     where: { weekStart: startOfWeek(weekStart), ...NOT_QUICK },
     include: {
       recipe: { select: { title: true, servings: true } },
-      _count: { select: { slots: true } },
     },
     orderBy: { createdAt: 'asc' },
   })
@@ -314,7 +311,6 @@ export async function listWeekRecipes(
     servings: item.servings,
     recipeServings: item.recipe?.servings ?? null,
     changeable: item.recipeId !== null && item.listedAt === null,
-    onDay: item._count.slots > 0,
   }))
 }
 
@@ -407,6 +403,8 @@ export async function assignSlot(input: {
   date: Date
   meal: string
   memberId?: string | null
+  /** Put there by the week generator. */
+  auto?: boolean
 }): Promise<SlotEntry> {
   const date = startOfDayUtc(input.date)
   const memberId = input.memberId ?? null
@@ -423,6 +421,7 @@ export async function assignSlot(input: {
       meal: input.meal,
       itemId: input.itemId,
       memberId,
+      auto: input.auto ?? false,
       sortOrder: (last?.sortOrder ?? -1) + 1,
     },
     include: SLOT_INCLUDE,
@@ -503,6 +502,8 @@ export async function moveSlot(
     data: { date, meal: to.meal, memberId, sortOrder: (last?.sortOrder ?? -1) + 1 },
     include: SLOT_INCLUDE,
   })
+  // Moved by hand is chosen by hand. A quick add still has to be shopped for.
+  if (slot.item.kind !== 'quick') await db.planSlot.update({ where: { id }, data: { auto: false } })
   return toSlotEntry(slot)
 }
 
