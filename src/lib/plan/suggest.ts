@@ -27,8 +27,18 @@ export const WEIGHTS = {
   repeatProtein: -12,
   /** A perfect fit for everyone's goals. More than any sale, so goals lead. */
   goalFit: 60,
-  /** From here up, fitting the goals is worth saying. */
-  goalFitWorthSaying: 0.9,
+  /**
+   * From here up, fitting the goals is worth saying. Low enough for a good
+   * dish to reach before any quick adds are planned to share the load.
+   */
+  goalFitWorthSaying: 0.885,
+  /**
+   * When choosing a whole week by goals, what is on sale goes first. The points
+   * outweigh chance, history and the fit it may give up put together. That is at
+   * most `fitGivenUp` against the best fit there is, and it stops at `perProtein`
+   * dishes of one protein, so a pork sale is not a week of pork.
+   */
+  saleFirst: { points: 100, fitGivenUp: 0.1, perProtein: 2 },
 } as const
 
 const DAY_MS = 86_400_000
@@ -352,12 +362,21 @@ export function suggestRecipes(input: SuggestInput): {
   const chosen: { slot: string; score: number; shown: Scored }[] = []
   while (chosen.length < input.limit && ranking.length > 0) {
     // One at a time, because each pick changes what the rest are worth.
+    const fits = new Map(ranking.map((scored) => [scored, goalPoints(scored)]))
+    const closeEnough = Math.max(...fits.values()) - WEIGHTS.saleFirst.fitGivenUp * WEIGHTS.goalFit
+    const saleFirst = (scored: Scored) =>
+      input.asSet &&
+      people.length > 0 &&
+      scored.onSale.length > 0 &&
+      fits.get(scored)! >= closeEnough &&
+      (scored.protein === null || (taken.get(scored.protein) ?? 0) < WEIGHTS.saleFirst.perProtein)
     const ranked = ranking
       .map((scored) => ({
         ...scored,
         score:
           scored.score +
-          goalPoints(scored) +
+          fits.get(scored)! +
+          (saleFirst(scored) ? WEIGHTS.saleFirst.points : 0) +
           (scored.protein === null ? 0 : (taken.get(scored.protein) ?? 0) * WEIGHTS.repeatProtein),
       }))
       .sort(compare)

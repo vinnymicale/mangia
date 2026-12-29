@@ -205,6 +205,48 @@ describe('goals', () => {
     expect(suggestions[1].reasons).toEqual(['Not cooked yet'])
   })
 
+  it('say so before a shake is planned too, but not for a fatty dish', () => {
+    const none = { kcal: null, protein: null, carbs: null, fat: null, fiber: null }
+    const rich = recipe('Rich', ['salmon fillets'], {
+      nutrition: { kcal: 846, protein: 48, carbs: 83, fat: 36, fiber: 18 },
+    })
+    for (const daily of [none, people[0].daily]) {
+      const { suggestions } = run([lean, rich], { people: [{ ...people[0], daily }] })
+      expect(suggestions.map((s) => s.reasons[0].startsWith("Fits Vinny's goals"))).toEqual([true, false])
+    }
+  })
+
+  describe('choosing a whole week', () => {
+    const dish = (title: string, main: string, extra: string, nutrition = lean.nutrition) =>
+      recipe(title, [main, extra], { nutrition })
+    const sales = new Map([['kale', sale(5)]])
+    // As much luck as there is, all of it for what is not on sale.
+    const adjust = (id: string) => (id.startsWith('Full') ? 20 : 0)
+
+    it('puts even a small sale ahead of full price when both fit', () => {
+      const recipes = [dish('Full price', 'pork tenderloin', 'rice'), dish('Sale', 'chicken breast', 'kale')]
+      expect(titles(run(recipes, { people, sales, adjust, asSet: true }))).toEqual(['Sale', 'Full price'])
+      // Only for a week chosen by goals.
+      expect(titles(run(recipes, { sales, adjust, asSet: true }))[0]).toBe('Full price')
+      expect(titles(run(recipes, { people, sales, adjust }))[0]).toBe('Full price')
+    })
+
+    it('does not give up the goals for a sale', () => {
+      const recipes = [dish('Full price', 'pork tenderloin', 'rice'), dish('Sale', 'salmon fillets', 'kale', fatty.nutrition)]
+      expect(titles(run(recipes, { people, sales, adjust, asSet: true }))[0]).toBe('Full price')
+    })
+
+    it('stops at two of the same protein', () => {
+      const recipes = [
+        ...['A', 'B', 'C'].map((name) => dish(`Sale ${name}`, 'chicken breast', 'kale')),
+        dish('Full price', 'pork tenderloin', 'rice'),
+      ]
+      expect(titles(run(recipes, { people, sales, adjust, asSet: true }))).toEqual([
+        'Sale A', 'Sale B', 'Full price', 'Sale C',
+      ])
+    })
+  })
+
   it('still make room for a big sale', () => {
     const close = recipe('B close', ['pork tenderloin'], { nutrition: { ...lean.nutrition, protein: 50 } })
     const sales = new Map([['pork tenderloin', sale(50)]])

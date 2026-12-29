@@ -43,7 +43,9 @@ them on the shopping list with the sale prices marked.
 
 **Generate the week** fills the places left, using the same ranking with some
 chance added. Recipes planned in the two weeks before or after are left out while
-there are enough others. **Generate a different week** starts over, but leaves
+there are enough others. When it goes by macro goals, recipes using something on
+sale come first as long as they fit about as well as the rest, with up to two of
+any one protein chosen that way. **Generate a different week** starts over, but leaves
 anything on the shopping list or on a day.
 
 Beside each pick in **Your week**:
