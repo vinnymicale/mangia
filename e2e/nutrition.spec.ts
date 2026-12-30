@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from './test'
 
 // FoodData Central is the stub in fixtures/usda-stub.mjs: it matches nothing,
 // and answers 503 to any search containing "offline". Ingredient nutrition is

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 
 test('parses a pasted ingredient blob into editable rows', async ({ page }) => {
   await page.goto('/recipes/new')

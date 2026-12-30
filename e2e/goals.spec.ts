@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 // Far enough ahead that no other spec plans it. The e2e database persists
 // across a run, so names are unique and the household is put back afterwards.

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 
 // The empty-state branch is not asserted here: other specs seed the shared e2e
 // database, so "no recipes exist" is not a condition this suite can guarantee.

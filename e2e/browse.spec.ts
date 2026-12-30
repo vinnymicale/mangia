@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext } from './test'
 
 // The e2e database persists across runs and across tests in a run, so every
 // test seeds a uniquely-titled pair under its own tag. Sharing fixture titles

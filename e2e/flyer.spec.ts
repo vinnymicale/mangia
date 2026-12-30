@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext } from './test'
 import { emptyList } from './empty-list'
 
 const fixture = readFileSync('src/lib/flyer/__fixtures__/market-basket.json', 'utf8')

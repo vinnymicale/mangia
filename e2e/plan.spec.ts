@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 
 // The e2e database persists across runs and across tests in a run, so every
 // name this spec types carries a unique suffix. A bare "Pancakes" would be

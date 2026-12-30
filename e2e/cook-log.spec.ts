@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext } from './test'
 
 // The e2e database persists across runs and the diary lists every cook ever
 // recorded, so each test suffixes its titles to keep locators unambiguous.

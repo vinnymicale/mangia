@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext } from './test'
 
 // The e2e database persists across runs, so every title carries a suffix to
 // keep locators unambiguous no matter what else has been seeded.

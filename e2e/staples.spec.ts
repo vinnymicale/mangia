@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext } from './test'
 
 // The e2e database persists across runs, and the staples page lists every tag
 // that has ever been seeded. Each test therefore uses its own suffixed tag

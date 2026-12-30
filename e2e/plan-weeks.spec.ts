@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 
 // The e2e database outlives a run, so every name carries a unique suffix and
 // what is planned is taken off again.

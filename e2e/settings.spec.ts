@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 
 // The split these tests exist to pin down: /settings is application
 // configuration and /staples is food. They used to be one route, and the only

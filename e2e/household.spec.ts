@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 
 /**
  * Household lanes and servings. The e2e database persists across runs, so
@@ -303,8 +303,6 @@ test('gives someone a color of their own, and a bigger portion', async ({ page, 
     await page.goto('/settings')
     const picker = page.getByLabel(`Color for Kit ${id}`, { exact: true })
     const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
-    // Before the page has started up, nothing is listening for a choice.
-    await page.waitForLoadState('networkidle')
     // Ends with a "change", as when the browser's picker closes.
     await picker.fill('#7a1fa2')
     await saved

@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Locator, type Page } from './test'
 import { emptyList } from './empty-list'
 
 // The e2e database persists across runs, so each test seeds uniquely-titled
@@ -201,11 +201,16 @@ test('makes a recipe twice from beside "On the list"', async ({ page, request })
   await expect(times).toHaveText('1×')
   await expect(times.getByRole('button', { name: /fewer/ })).toBeDisabled()
   const more = times.getByRole('button', { name: /one more/ })
+  const saved = (count: number) =>
+    page.waitForResponse((r) => r.request().method() === 'PATCH' && r.request().postDataJSON().times === count)
+  const three = saved(3)
   await more.click()
   await more.click()
   await expect(times).toHaveText('3×')
+  await three
+  const two = saved(2)
   await times.getByRole('button', { name: /fewer/ }).click()
-  await page.waitForLoadState('networkidle')
+  await two
   await expect(times).toHaveText('2×')
 
   await page.goto('/list')

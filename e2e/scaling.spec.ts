@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 import { emptyList } from './empty-list'
 
 test('makes a recipe for more people, from its page to the list', async ({ page, request }) => {

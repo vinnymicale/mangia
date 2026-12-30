@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 
 async function createRecipe(
   request: import('@playwright/test').APIRequestContext,
