@@ -243,8 +243,12 @@ function QuickAddForm({
         setFailed(true)
         return
       }
-      router.refresh()
-      onDone()
+      // Closes once the new values are here. Opened again before that, it would
+      // show the old ones, and saving would put them back.
+      startTransition(() => {
+        router.refresh()
+        onDone()
+      })
     })
   }
 

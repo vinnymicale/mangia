@@ -303,9 +303,10 @@ test('gives someone a color of their own, and a bigger portion', async ({ page, 
     await page.goto('/settings')
     const picker = page.getByLabel(`Color for Kit ${id}`, { exact: true })
     const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+    // Before the page has started up, nothing is listening for a choice.
+    await page.waitForLoadState('networkidle')
+    // Ends with a "change", as when the browser's picker closes.
     await picker.fill('#7a1fa2')
-    // What the browser does when its picker closes.
-    await picker.dispatchEvent('change')
     await saved
     await page.reload()
     await expect(picker).toHaveValue('#7a1fa2')
