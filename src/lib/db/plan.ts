@@ -1,8 +1,9 @@
 import { db } from './client'
 import { calendarDay, laneKey, slotKey, startOfDayUtc, startOfWeek, weekStartsBetween } from '@/lib/plan/dates'
 import type { ImportItem } from '@/lib/hungryroot/parse'
-import { sumLane, type LaneMacros, type SlotMacros } from '@/lib/plan/macros'
+import { scaleMacros, sumLane, type LaneMacros, type SlotMacros } from '@/lib/plan/macros'
 import { quickAddMacros, recipeMacros } from './planMacros'
+import { placesFilled } from '@/lib/plan/servings'
 
 // Re-exported so the callers that already reach for it here keep working.
 export { slotKey }
@@ -16,7 +17,7 @@ export interface PoolItem {
   quantity: number | null
   /** How many lanes this can fill. Null = not tracked, so it never greys out. */
   servings: number | null
-  /** Lanes it already fills, across every date. Computed, never stored. */
+  /** Servings already on days, across every date. Computed, never stored. */
   servingsUsed: number
   sortOrder: number
   /** As on SlotEntry. */
@@ -30,6 +31,8 @@ export interface SlotEntry {
   kind: string
   /** Whose lane this sits in. Null is the unassigned lane. */
   memberId: string | null
+  /** How many servings they have of it. */
+  servings: number
   sortOrder: number
   /** The recipe's page, made for this week's servings. Null with no recipe. */
   recipeHref: string | null
@@ -127,6 +130,7 @@ function toSlotEntry(slot: SlotRow, titles?: Titles): SlotEntry {
     name: slot.item.recipe?.title ?? slot.item.quickAdd?.name ?? slot.item.name,
     kind: slot.item.kind,
     memberId: slot.memberId,
+    servings: slot.servings,
     sortOrder: slot.sortOrder,
     recipeHref: recipeHrefOf(slot.item, titles),
   }
@@ -136,6 +140,7 @@ type SlotRow = {
   id: string
   itemId: string
   memberId: string | null
+  servings: number
   sortOrder: number
   item: {
     name: string
@@ -181,19 +186,23 @@ export async function listPlanWeeks(from: Date, weeks: number): Promise<PlanWeek
   const used = await db.planSlot.groupBy({
     by: ['itemId'],
     where: { itemId: { in: items.map((i) => i.id) } },
-    _count: { _all: true },
+    _sum: { servings: true },
   })
-  const usedByItem = new Map(used.map((u) => [u.itemId, u._count._all]))
+  const usedByItem = new Map(used.map((u) => [u.itemId, u._sum.servings ?? 0]))
   const titles = await titlesFor([...items, ...slots.map((slot) => slot.item)])
 
   // The same rule as recipeHrefOf: a typed name counts as the recipe it names.
   const recipeOf = ({ item }: (typeof slots)[number]) =>
     item.kind === 'quick' ? null : (item.recipeId ?? titles.get(titleKey(item.name)) ?? null)
   const byRecipe = await recipeMacros(slots.flatMap((slot) => recipeOf(slot) ?? []))
-  const macrosOf = (slot: (typeof slots)[number]): SlotMacros => {
+  const servingOf = (slot: (typeof slots)[number]): SlotMacros => {
     if (slot.item.quickAdd !== null) return quickAddMacros(slot.item.quickAdd)
     const recipeId = recipeOf(slot)
     return (recipeId !== null && byRecipe.get(recipeId)) || { macros: null, gap: 'no recipe' }
+  }
+  const macrosOf = (slot: (typeof slots)[number]): SlotMacros => {
+    const { macros, gap } = servingOf(slot)
+    return { macros: macros && scaleMacros(macros, slot.servings), gap }
   }
 
   return starts.map((weekStart) => {
@@ -280,6 +289,10 @@ export interface WeekRecipe {
   /** This week's servings, and what the recipe makes. Null when not known. */
   servings: number | null
   recipeServings: number | null
+  /** How many of those servings are for bigger portions. */
+  extra: number
+  /** How many of the week's recipes it counts as: twice over is two nights. */
+  nights: number
   /** Still a free choice: from the library, and nothing bought for it yet. */
   changeable: boolean
 }
@@ -310,6 +323,10 @@ export async function listWeekRecipes(
     times: item.servings && item.recipe?.servings ? item.servings / item.recipe.servings : 1,
     servings: item.servings,
     recipeServings: item.recipe?.servings ?? null,
+    extra: item.extra,
+    nights: placesFilled(
+      item.servings && item.recipe?.servings ? (item.servings - item.extra) / item.recipe.servings : 1,
+    ),
     changeable: item.recipeId !== null && item.listedAt === null,
   }))
 }
@@ -335,21 +352,6 @@ export async function plannedWeeks(
     if (id !== undefined && !weeks.has(id)) weeks.set(id, item.weekStart)
   }
   return weeks
-}
-
-/** This week's own count, or null when it has none and the default applies. */
-export async function getWeekTarget(weekStart: Date): Promise<number | null> {
-  const row = await db.weekTarget.findUnique({ where: { weekStart: startOfWeek(weekStart) } })
-  return row?.recipes ?? null
-}
-
-export async function setWeekTarget(weekStart: Date, recipes: number): Promise<void> {
-  const week = startOfWeek(weekStart)
-  await db.weekTarget.upsert({
-    where: { weekStart: week },
-    create: { weekStart: week, recipes },
-    update: { recipes },
-  })
 }
 
 export async function createPlanItem(input: {
@@ -385,13 +387,52 @@ export async function setPlanItemServings(
   id: string,
   servings: number | null,
 ): Promise<PoolItem> {
+  const { extra, recipe } = await db.planItem.findUniqueOrThrow({
+    where: { id },
+    select: { extra: true, recipe: { select: { servings: true } } },
+  })
   const row = await db.planItem.update({
     where: { id },
-    data: { servings },
+    data: {
+      servings,
+      // What is taken off comes off the bigger portions first.
+      extra: Math.min(extra, Math.max(0, (servings ?? 0) - (recipe?.servings ?? 0))),
+    },
     include: { recipe: { select: { title: true } } },
   })
-  const used = await db.planSlot.count({ where: { itemId: id } })
-  return toPoolItem(row, used)
+  return toPoolItem(row, await servingsOnDays(id))
+}
+
+async function servingsOnDays(itemId: string): Promise<number> {
+  const { _sum } = await db.planSlot.aggregate({ where: { itemId }, _sum: { servings: true } })
+  return _sum.servings ?? 0
+}
+
+/**
+ * Makes a planned recipe as big as the portions on its days need, and no smaller
+ * than it was going to be. Not once it is shopped for.
+ */
+export async function fitServings(itemId: string): Promise<void> {
+  const item = await db.planItem.findUnique({ where: { id: itemId } })
+  if (item === null || item.recipeId === null || item.servings === null || item.listedAt !== null) return
+  const usual = item.servings - item.extra
+  const extra = Math.max(0, Math.ceil((await servingsOnDays(itemId)) - usual))
+  if (extra !== item.extra) {
+    await db.planItem.update({ where: { id: itemId }, data: { extra, servings: usual + extra } })
+  }
+}
+
+/** Sets how much of a planned meal one person has. Null when it is gone. */
+export async function setSlotServings(id: string, servings: number): Promise<SlotEntry | null> {
+  const { count } = await db.planSlot.updateMany({ where: { id }, data: { servings } })
+  if (count === 0) return null
+  const slot = await db.planSlot.findUniqueOrThrow({ where: { id }, include: SLOT_INCLUDE })
+  if (slot.item.kind !== 'quick') {
+    // Chosen by hand, so generating the week again leaves it be.
+    await db.planSlot.update({ where: { id }, data: { auto: false } })
+    await fitServings(slot.itemId)
+  }
+  return toSlotEntry(slot)
 }
 
 export async function deletePlanItem(id: string): Promise<void> {

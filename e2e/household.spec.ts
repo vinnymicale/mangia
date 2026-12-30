@@ -182,7 +182,7 @@ test('drags a household member to a new place in the lane order', async ({ page 
     const rows = panel.getByRole('listitem')
     async function order() {
       const all = await rows.all()
-      return Promise.all(all.map((r) => r.getByRole('textbox').inputValue()))
+      return Promise.all(all.map((r) => r.getByRole('textbox', { name: /^Name for / }).inputValue()))
     }
     expect(await order()).toEqual([a, b, c])
 
@@ -292,5 +292,48 @@ test('a meal planned before anyone was added waits in the unassigned lane', asyn
   } finally {
     await removeItem(page, dish)
     await removeMember(page, member)
+  }
+})
+
+test('gives someone a color of their own, and a bigger portion', async ({ page, request }) => {
+  const id = `col-${Date.now()}`
+  const WEEK = '2031-04-07'
+  const person = await (await request.post('/api/household', { data: { name: `Kit ${id}` } })).json()
+  try {
+    await page.goto('/settings')
+    const picker = page.getByLabel(`Color for Kit ${id}`, { exact: true })
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+    await picker.fill('#7a1fa2')
+    // What the browser does when its picker closes.
+    await picker.dispatchEvent('change')
+    await saved
+    await page.reload()
+    await expect(picker).toHaveValue('#7a1fa2')
+
+    const recipe = await (
+      await request.post('/api/recipes', {
+        data: { title: `Stew ${id}`, instructions: 'Cook.', servings: 2, tags: [], ingredients: [] },
+      })
+    ).json()
+    const item = await (
+      await request.post('/api/plan/items', {
+        data: {
+          weekStart: WEEK, name: `Stew ${id}`, kind: 'recipe', source: 'mangia', recipeId: recipe.id, servings: 2,
+        },
+      })
+    ).json()
+    await request.post('/api/plan/slots', {
+      data: { itemId: item.id, date: WEEK, meal: 'dinner', memberId: person.id },
+    })
+    await page.goto(`/plan?from=${WEEK}&weeks=1`)
+    const day = page.locator(`[data-date="${WEEK}"]`)
+    await expect(day.locator('span[style*="#7a1fa2"], span[style*="rgb(122, 31, 162)"]').first()).toBeAttached()
+    const row = page.getByRole('list', { name: 'This week' }).getByRole('listitem').filter({ hasText: id })
+    await expect(row).toContainText('1 of 2 left')
+    await day.getByRole('combobox', { name: `Servings of Stew ${id}` }).selectOption('2.25')
+    // More than the recipe makes, so more of it is made.
+    await expect(row).toContainText('0.75 of 3 left')
+  } finally {
+    await request.delete(`/api/household/${person.id}`)
   }
 })

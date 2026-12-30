@@ -31,7 +31,7 @@ export default async function SettingsPage() {
 
       <div className="card-columns mt-8">
         <HouseholdSettingsPanel initial={members} />
-        <DietSettingsPanel initial={{ plan: config.plan, diet: config.diet }} />
+        <DietSettingsPanel initial={{ diet: config.diet }} />
         <AiSettingsPanel initial={config.llm} />
         <NutritionSettingsPanel initial={config.usda} />
         <BackupSettingsPanel initial={config.drive} initialRun={lastBackupRun()} />

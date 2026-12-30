@@ -222,6 +222,7 @@ function QuickAddForm({
         MACRO_KEYS.map((key) => [key, quickAdd?.[key] == null ? '' : String(quickAdd[key])]),
       ) as Record<MacroKey, string>,
   )
+  const [buy, setBuy] = useState(quickAdd?.buy ?? '')
   const [staple, setStaple] = useState(quickAdd?.staple ?? false)
   const [autoMeals, setAutoMeals] = useState<Meal[]>(quickAdd?.autoMeals ?? ['lunch', 'dinner'])
   const [failed, setFailed] = useState(false)
@@ -236,7 +237,7 @@ function QuickAddForm({
       const response = await fetch(`/api/plan/quick-adds${quickAdd ? `/${quickAdd.id}` : ''}`, {
         method: quickAdd ? 'PUT' : 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name, ...macros, staple, autoMeals }),
+        body: JSON.stringify({ name, ...macros, staple, buy, autoMeals }),
       }).catch(() => null)
       if (!response?.ok) {
         setFailed(true)
@@ -315,6 +316,19 @@ function QuickAddForm({
           ))}
         </div>
       </fieldset>
+      <div>
+        <label className="text-[12px] text-(--color-ink)" htmlFor={`${idPrefix}-buy`}>
+          What to buy, if not its name
+        </label>
+        <input
+          className={cn(field, 'px-2.5 py-1.5 text-[14px]')}
+          id={`${idPrefix}-buy`}
+          placeholder="apples, almond butter"
+          maxLength={200}
+          value={buy}
+          onChange={(event) => setBuy(event.target.value)}
+        />
+      </div>
       <label className="flex cursor-pointer items-center gap-1.5 text-[13px] text-(--color-ink)">
         <input type="checkbox" checked={staple} onChange={(event) => setStaple(event.target.checked)} />
         Staple: leave it off the shopping list

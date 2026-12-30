@@ -40,6 +40,7 @@ export async function POST(request: Request) {
       checked: item.checked,
       category: aisleOf(item, await listPlacements()),
       aisleOrder: item.aisleOrder,
+      snack: false,
       sourceTitles: [],
       sale: null,
     },

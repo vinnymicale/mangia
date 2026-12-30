@@ -17,7 +17,11 @@ export async function getListLines() {
   const lines = items.map((item): ShoppingItemView => {
     const name = item.ingredient?.name ?? item.manualText ?? ''
     const matched = item.ingredientId === null ? undefined : current?.sales.get(item.ingredientId)
-    const product = matched ?? current?.products.get(normalizeIngredientName(name))
+    const product =
+      matched ??
+      current?.products.get(normalizeIngredientName(name)) ??
+      // Bought for a quick add, so matched by what it is called.
+      (item.snack || item.unit === 'serving' ? current?.find(name) : undefined)
     return {
       id: item.id,
       name,
@@ -26,6 +30,7 @@ export async function getListLines() {
       checked: item.checked,
       category: aisleOf(item, placed),
       aisleOrder: item.aisleOrder,
+      snack: item.snack,
       sourceTitles: item.sources.map(({ recipe, times }) =>
         times === 1 ? recipe.title : `${recipe.title} ×${formatTimes(times)}`,
       ),
@@ -33,7 +38,7 @@ export async function getListLines() {
         ? {
             note: formatSale(product),
             // A line added from the flyer already says which product it is.
-            detail: `${matched ? `${product.name}, until` : 'Until'} ${DAY.format(current.endsOn)}`,
+            detail: `${normalizeIngredientName(product.name) !== normalizeIngredientName(name) ? `${product.name}, until` : 'Until'} ${DAY.format(current.endsOn)}`,
           }
         : null,
     }

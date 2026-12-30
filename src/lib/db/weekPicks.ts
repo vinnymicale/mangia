@@ -34,12 +34,16 @@ export async function swapPick(id: string, recipeId: string, now = new Date()): 
     const already = await tx.planItem.count({ where: { weekStart: item.weekStart, recipeId, id: { not: id } } })
     if (already > 0) throw new PickError(`${recipe.title} is already in this week.`)
 
-    const times = item.servings && item.recipe.servings ? item.servings / item.recipe.servings : 1
+    const times =
+      item.servings && item.recipe.servings ? (item.servings - item.extra) / item.recipe.servings : 1
+    // Portions were for the other dish. Balancing picks them again.
+    await tx.planSlot.updateMany({ where: { itemId: id }, data: { servings: 1 } })
     await tx.planItem.update({
       where: { id },
       data: {
         recipeId,
         name: recipe.title,
+        extra: 0,
         servings: recipe.servings === null ? null : Math.max(1, Math.round(recipe.servings * times)),
       },
     })
@@ -65,7 +69,7 @@ export async function replaceWithLeftovers(id: string, fromId: string, now = new
     }
     const batches =
       dropped.servings && dropped.recipe.servings
-        ? Math.max(1, Math.floor(dropped.servings / dropped.recipe.servings))
+        ? Math.max(1, Math.floor((dropped.servings - dropped.extra) / dropped.recipe.servings))
         : 1
     await tx.planItem.update({
       where: { id: fromId },

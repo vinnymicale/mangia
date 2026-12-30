@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import {
-  DEFAULT_GEMINI_MODEL, DIET_PREFERENCES, MAX_RECIPES_PER_WEEK, SETTING_KEYS, PROVIDERS, parseList,
+  DEFAULT_GEMINI_MODEL, DIET_PREFERENCES, SETTING_KEYS, PROVIDERS, parseList,
   type DietPreference, type SettingKey, type ProviderKind,
 } from './config-shared'
 import { getSettings, setSetting, clearSetting } from './db/settings'
@@ -62,7 +62,6 @@ const MODEL_DEFAULTS: Record<ProviderKind, string> = {
 
 const DEFAULT_INTERVAL_HOURS = 24
 const DEFAULT_KEEP_COUNT = 14
-const DEFAULT_RECIPES_PER_WEEK = 8
 
 /** The character the mask is built from, and the tell that a value is a mask. */
 const MASK_CHAR = '•'
@@ -102,7 +101,6 @@ export interface ResolvedConfig {
     baseUrl: string
   }
   plan: {
-    recipesPerWeek: number
     /** Macro goals lead the suggestions, when somebody has any. */
     suggestByGoals: boolean
   }
@@ -252,9 +250,6 @@ export async function resolveConfig(): Promise<ResolvedConfig> {
       baseUrl: process.env.USDA_BASE_URL?.trim() || USDA_BASE_URL,
     },
     plan: {
-      recipesPerWeek: Math.floor(
-        positiveNumber(all['plan.recipesPerWeek'], DEFAULT_RECIPES_PER_WEEK),
-      ),
       suggestByGoals: all['plan.suggestByGoals'].value !== 'off',
     },
     diet: {
@@ -371,12 +366,6 @@ export async function applySettings(update: SettingUpdate): Promise<void> {
     if (key === 'drive.credentials') {
       const parsed = parseServiceAccount(value)
       if ('problem' in parsed) throw new Error(parsed.problem)
-    }
-    if (key === 'plan.recipesPerWeek') {
-      const parsed = Number(value)
-      if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_RECIPES_PER_WEEK) {
-        throw new Error(`Recipes per week must be a whole number from 1 to ${MAX_RECIPES_PER_WEEK}.`)
-      }
     }
     if (key === 'plan.suggestByGoals' && value !== 'on' && value !== 'off') {
       throw new Error('Suggesting by goals is either on or off.')

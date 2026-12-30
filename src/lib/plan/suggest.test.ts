@@ -253,3 +253,34 @@ describe('goals', () => {
     expect(titles(run([lean, close], { people, sales }))[0]).toBe('B close')
   })
 })
+
+describe('what would go to waste', () => {
+  const needs = (title: string, name: string, quantity: number, unit: string | null = null) =>
+    recipe(title, [], { ingredients: [{ id: name, name, category: null, quantity, unit }] })
+  const picked = needs('Picked', 'green kale', 2, 'ounce')
+
+  it('puts a recipe that finishes the bag first, and says so', () => {
+    const result = run([picked, needs('A other', 'zucchini', 1), needs('Z kale', 'green kale', 5, 'ounce')], {
+      pickedIds: new Set(['Picked']),
+    })
+    expect(titles(result)).toEqual(['Z kale', 'A other'])
+    expect(result.suggestions[0].reasons).toEqual(['Uses up the green kale from Picked'])
+    expect(result.suggestions[1].reasons).toEqual(['Not cooked yet'])
+  })
+
+  it('counts nothing for what keeps, is always there, or comes out no better', () => {
+    const more = needs('More', 'green kale', 5, 'ounce')
+    expect(run([picked, more], { pickedIds: new Set(['Picked']), stapleIds: new Set(['green kale']) }).suggestions[0].score).toBe(0)
+    const whole = needs('Whole', 'yellow onion', 1)
+    expect(run([needs('Picked', 'yellow onion', 0.5), whole], { pickedIds: new Set(['Picked']) }).suggestions[0].score).toBe(0)
+  })
+
+  it('builds a whole week that shares, one pick after another', () => {
+    const recipes = [
+      needs('A onion', 'yellow onion', 0.5), needs('B lemon', 'zucchini', 1), needs('C onion', 'yellow onion', 0.5),
+    ]
+    expect(titles(run(recipes, { asSet: true }))).toEqual(['A onion', 'C onion', 'B lemon'])
+    // One by one, nothing is bought yet.
+    expect(titles(run(recipes))).toEqual(['A onion', 'B lemon', 'C onion'])
+  })
+})

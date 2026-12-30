@@ -3,9 +3,11 @@ import { db } from './client'
 import { categorize } from './categories'
 import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
+import { productFinder } from './quickAddSales'
 import { resolveIngredient, findUnknownNames, normalizeIngredientName } from './ingredients'
 import { listWeekRecipes, titleKey } from './plan'
 import { calendarDay, startOfWeek } from '@/lib/plan/dates'
+import { buyNames } from '@/lib/plan/buy'
 import { UNPLACED, moveLine } from '@/lib/list-shared'
 import { EPSILON } from '@/lib/scale'
 import {
@@ -472,14 +474,15 @@ export async function removeRecipeFromList(recipeId: string): Promise<void> {
 const SERVINGS = 'serving'
 
 /**
- * Generated quick adds still to come in a week, by name. The ones the cook put
- * on days are left out: nobody asked for those to be shopped for.
+ * Quick adds still to come in a week that need shopping for: the generated ones,
+ * those decided before generating, and every snack. Others the cook put on days
+ * are left out, as before.
  */
 const generatedSides = (week: Date, now: Date) => {
   const weekStart = startOfWeek(week)
   const today = calendarDay(now)
   return {
-    auto: true,
+    OR: [{ auto: true }, { meal: 'snack' }, { item: { settled: true } }],
     date: {
       gte: today > weekStart ? today : weekStart,
       lt: new Date(weekStart.getTime() + 7 * 86_400_000),
@@ -493,55 +496,110 @@ export interface WeekSide {
   servings: number
   /** How many of those are not on the shopping list yet. */
   fresh: number
+  snack: boolean
+  /** What to buy for it. */
+  buy: string[]
 }
 
 /** What a week's goals need from the shop besides its recipes. Staples are left out. */
 export async function listWeekSides(week: Date, now: Date, tx: Tx = db): Promise<WeekSide[]> {
   const slots = await tx.planSlot.findMany({
     where: generatedSides(week, now),
-    select: { listedAt: true, item: { select: { name: true, quickAdd: { select: { name: true } } } } },
+    select: {
+      listedAt: true,
+      meal: true,
+      servings: true,
+      item: { select: { name: true, quickAdd: { select: { name: true, buy: true } } } },
+    },
     orderBy: { date: 'asc' },
   })
   const sides = new Map<string, WeekSide>()
-  for (const { listedAt, item } of slots) {
+  for (const { listedAt, meal, servings, item } of slots) {
     const name = item.quickAdd?.name ?? item.name
-    const side = sides.get(name) ?? { name, servings: 0, fresh: 0 }
-    side.servings += 1
-    if (listedAt === null) side.fresh += 1
-    sides.set(name, side)
+    const snack = meal === 'snack'
+    const key = `${snack}:${name}`
+    const side = sides.get(key) ?? {
+      name, servings: 0, fresh: 0, snack, buy: buyNames(item.quickAdd ?? { name, buy: null }),
+    }
+    side.servings += servings
+    if (listedAt === null) side.fresh += servings
+    sides.set(key, side)
   }
   return [...sides.values()]
 }
 
-/** One line for each quick add, with the servings the week needs. */
-async function addSides(tx: Tx, week: Date, now: Date): Promise<void> {
-  const sides = (await listWeekSides(week, now, tx)).filter((side) => side.fresh > 0)
-  if (sides.length === 0) return
+/** Servings of something with no recipe, on a line of its own or one already there. */
+async function addServings(tx: Tx, name: string, servings: number, snack: boolean): Promise<void> {
   await ensureList(tx)
-  for (const { name, fresh } of sides) {
-    const line = await tx.shoppingListItem.findFirst({
-      where: { listId: LIST_ID, manualText: name, unit: SERVINGS, checked: false },
+  const line = await tx.shoppingListItem.findFirst({
+    where: { listId: LIST_ID, manualText: name, unit: SERVINGS, snack, checked: false },
+  })
+  if (line !== null) {
+    await tx.shoppingListItem.update({
+      where: { id: line.id },
+      data: { quantity: (line.quantity ?? 0) + servings },
     })
-    if (line !== null) {
-      await tx.shoppingListItem.update({
-        where: { id: line.id },
-        data: { quantity: (line.quantity ?? 0) + fresh },
-      })
-      continue
-    }
+    return
+  }
+  const last = await tx.shoppingListItem.aggregate({
+    where: { listId: LIST_ID },
+    _max: { sortOrder: true },
+  })
+  await tx.shoppingListItem.create({
+    data: {
+      listId: LIST_ID,
+      manualText: name,
+      quantity: servings,
+      unit: SERVINGS,
+      snack,
+      sortOrder: (last._max.sortOrder ?? -1) + 1,
+    },
+  })
+}
+
+/** What a quick add takes from the shop, less what is always in the cupboard. */
+async function withoutStaples(tx: Tx, names: string[]): Promise<string[]> {
+  const staples = await tx.pantryStaple.findMany({
+    where: { name: { in: names.map(normalizeIngredientName) } },
+    select: { name: true },
+  })
+  const have = new Set(staples.map((staple) => staple.name))
+  return names.filter((name) => !have.has(normalizeIngredientName(name)))
+}
+
+/** Puts one serving of a snack on the list. False when the quick add is gone. */
+export async function addSnack(quickAddId: string): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const quickAdd = await tx.quickAdd.findUnique({ where: { id: quickAddId } })
+    if (quickAdd === null || quickAdd.archivedAt !== null) return false
+    // Asked for by name, so what is usually in the house goes on it too.
+    for (const name of buyNames(quickAdd)) await addServings(tx, name, 1, true)
+    return true
+  })
+}
+
+/** A snack that is not a quick add, as typed. */
+export async function addTypedSnack(name: string): Promise<void> {
+  await db.$transaction(async (tx) => {
+    await ensureList(tx)
     const last = await tx.shoppingListItem.aggregate({
       where: { listId: LIST_ID },
       _max: { sortOrder: true },
     })
     await tx.shoppingListItem.create({
       data: {
-        listId: LIST_ID,
-        manualText: name,
-        quantity: fresh,
-        unit: SERVINGS,
-        sortOrder: (last._max.sortOrder ?? -1) + 1,
+        listId: LIST_ID, manualText: name, snack: true, sortOrder: (last._max.sortOrder ?? -1) + 1,
       },
     })
+  })
+}
+
+/** A line for each thing to buy for the week's quick adds, with the servings it is for. */
+async function addSides(tx: Tx, week: Date, now: Date): Promise<void> {
+  const sides = (await listWeekSides(week, now, tx)).filter((side) => side.fresh > 0)
+  if (sides.length === 0) return
+  for (const { buy, fresh, snack } of sides) {
+    for (const name of await withoutStaples(tx, buy)) await addServings(tx, name, fresh, snack)
   }
   await tx.planSlot.updateMany({
     where: { ...generatedSides(week, now), listedAt: null },
@@ -665,6 +723,8 @@ export async function listCurrentSales(now: Date) {
     endsOn: flyer.endsOn,
     sales: (await listSales(flyer)).sales,
     products: new Map(flyer.items.map((item) => [normalizeIngredientName(item.name), item])),
+    /** The best price on something that is no ingredient, such as a snack. */
+    find: productFinder(flyer.items),
   }
 }
 
@@ -730,10 +790,13 @@ export async function clearList(): Promise<number> {
       where: { listId: LIST_ID, checked: false, unit: SERVINGS, manualText: { not: null } },
       select: { manualText: true },
     })
+    const names = new Set(unbought.map((line) => line.manualText))
+    const quickAdds = await tx.quickAdd.findMany({ select: { id: true, name: true, buy: true } })
+    const wanted = quickAdds.filter((quickAdd) => buyNames(quickAdd).some((name) => names.has(name)))
     await tx.planSlot.updateMany({
       where: {
         listedAt: { not: null },
-        item: { quickAdd: { is: { name: { in: unbought.flatMap((line) => line.manualText ?? []) } } } },
+        item: { quickAddId: { in: wanted.map((quickAdd) => quickAdd.id) } },
       },
       data: { listedAt: null },
     })

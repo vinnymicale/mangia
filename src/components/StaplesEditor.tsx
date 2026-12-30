@@ -4,11 +4,19 @@ import { useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { button, field } from '@/components/ui'
 import { cn } from '@/lib/utils'
+import type { StapleKind } from '@/lib/db/staples'
 
 export interface StapleRow {
   id: string
   name: string
+  kind: StapleKind
 }
+
+/** Told apart because they are used differently, though both stay off the list. */
+const KINDS: { kind: StapleKind; title: string }[] = [
+  { kind: 'seasoning', title: 'Seasonings and oils' },
+  { kind: 'food', title: 'Foods to cook with' },
+]
 
 export function StaplesEditor({
   initial,
@@ -128,24 +136,31 @@ export function StaplesEditor({
             : `Nothing matches \u201C${query.trim()}\u201D.`}
         </p>
       ) : (
-        <ul className="border-t border-(--color-border) sm:columns-2 sm:gap-x-10 min-[112rem]:columns-3">
-          {visible.map((row) => (
-            <li
-              key={row.id}
-              className="flex break-inside-avoid items-center gap-3 border-b border-(--color-border) py-2.5"
-            >
-              <span className="flex-1 text-sm">{row.name}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${row.name}`}
-                onClick={() => void remove(row.id)}
-                className="shrink-0 rounded-full p-1 text-(--color-ink-2) transition-colors hover:text-(--color-alert)"
-              >
-                <X className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        KINDS.map(({ kind, title }) => ({ title, group: visible.filter((row) => row.kind === kind) }))
+          .filter(({ group }) => group.length > 0)
+          .map(({ title, group }) => (
+            <section key={title} aria-label={title}>
+              <h2 className="mb-2 text-[17px] font-semibold">{title}</h2>
+              <ul className="border-t border-(--color-border) sm:columns-2 sm:gap-x-10 min-[112rem]:columns-3">
+                {group.map((row) => (
+                  <li
+                    key={row.id}
+                    className="flex break-inside-avoid items-center gap-3 border-b border-(--color-border) py-2.5"
+                  >
+                    <span className="flex-1 text-sm">{row.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${row.name}`}
+                      onClick={() => void remove(row.id)}
+                      className="shrink-0 rounded-full p-1 text-(--color-ink-2) transition-colors hover:text-(--color-alert)"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
       )}
     </div>
   )

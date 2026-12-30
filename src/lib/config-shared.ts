@@ -19,7 +19,6 @@ export const SETTING_KEYS = [
   'drive.intervalHours',
   'drive.keepCount',
   'usda.apiKey',
-  'plan.recipesPerWeek',
   'plan.suggestByGoals',
   'diet.required',
   'diet.avoid',
@@ -58,8 +57,6 @@ export function geminiModelOrder(chosen: string): string[] {
 export const DIET_PREFERENCES = ['high-protein', 'high-fiber', 'low-sugar'] as const
 
 export type DietPreference = (typeof DIET_PREFERENCES)[number]
-
-export const MAX_RECIPES_PER_WEEK = 21
 
 /** A comma-separated setting as a clean list: lowercased, no blanks or repeats. */
 export function parseList(value: string | null): string[] {

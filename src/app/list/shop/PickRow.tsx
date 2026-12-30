@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import RemoveButton from '@/app/plan/RemoveButton'
 import { button } from '@/components/ui'
 import type { WeekRecipe } from '@/lib/db/plan'
-import { placesFilled } from '@/lib/plan/servings'
 import { formatTimes } from '@/lib/scale'
 import Dialog, { RecipeChoice } from './Dialog'
 
@@ -50,7 +49,7 @@ export default function PickRow({
     })
   }
 
-  const doubled = placesFilled(pick.times) > 1
+  const doubled = pick.nights > 1
   const canDouble = (other: WeekRecipe) => other.changeable && other.recipeServings !== null
   const leftovers = others.filter(canDouble)
 
@@ -62,7 +61,12 @@ export default function PickRow({
           {pick.recipeId !== null && pick.times !== 1 && ` ×${formatTimes(pick.times)}`}
           {doubled && (
             <p className="text-[12px] text-(--color-ink-2)">
-              Cook once, eat {placesFilled(pick.times) === 2 ? 'twice' : `${placesFilled(pick.times)} times`}
+              Cook once, eat {pick.nights === 2 ? 'twice' : `${pick.nights} times`}
+            </p>
+          )}
+          {pick.extra > 0 && pick.servings !== null && (
+            <p className="text-[12px] text-(--color-ink-2)">
+              Makes {pick.servings} instead of {pick.servings - pick.extra}, for bigger portions
             </p>
           )}
           {pick.recipeId === null && (
@@ -136,7 +140,7 @@ export default function PickRow({
               aria-label={doubled ? `Make ${pick.name} once` : `Double ${pick.name}`}
               disabled={busy}
               onClick={() =>
-                send('', 'PATCH', { servings: pick.recipeServings! * (doubled ? 1 : 2) })
+                send('', 'PATCH', { servings: pick.recipeServings! * (doubled ? 1 : 2) + pick.extra })
               }
             >
               {doubled ? 'Make once' : 'Double'}

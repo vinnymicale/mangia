@@ -716,14 +716,6 @@ describe('one week’s shop', () => {
     await createPlanItem({ ...base, weekStart: W1, name: 'Soup', recipeId: b.id })
     expect([...(await plannedWeeks([a, b, c], new Date('2026-12-02T00:00:00Z')))]).toEqual([[a.id, W2]])
   })
-
-  it('remembers a count for that week alone', async () => {
-    const { getWeekTarget, setWeekTarget } = await import('./plan')
-    await setWeekTarget(TUE, 5)
-    await setWeekTarget(W1, 6)
-    expect(await getWeekTarget(W1)).toBe(6)
-    expect(await getWeekTarget(W2)).toBeNull()
-  })
 })
 
 describe('the way from the plan to a recipe', () => {

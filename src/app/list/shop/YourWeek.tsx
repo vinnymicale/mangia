@@ -8,7 +8,6 @@ import { button, card } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import type { WeekRecipe } from '@/lib/db/plan'
 import type { WeekSide } from '@/lib/db/shoppingList'
-import { placesFilled } from '@/lib/plan/servings'
 import PickRow, { type PickOption } from './PickRow'
 
 /**
@@ -17,15 +16,13 @@ import PickRow, { type PickOption } from './PickRow'
  */
 export default function YourWeek({
   week,
-  target,
   picks,
   sides,
   options,
 }: {
   week: string
-  target: number
   picks: WeekRecipe[]
-  /** Quick adds generated to go with them, to be shopped for. */
+  /** Quick adds that go with them, to be shopped for. */
   sides: WeekSide[]
   /** What could take a pick's place, best first. */
   options: PickOption[]
@@ -38,7 +35,6 @@ export default function YourWeek({
   // Typed entries with no recipe behind them are shown, since they are part of
   // the week, but there is nothing to count or shop for.
   const recipes = picks.filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
-  const filled = recipes.reduce((sum, pick) => sum + placesFilled(pick.times), 0)
   const fresh =
     picks.filter((pick) => pick.recipeId !== null && !pick.listed).length +
     sides.filter((side) => side.fresh > 0).length
@@ -87,7 +83,7 @@ export default function YourWeek({
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-semibold max-lg:hidden">Your week</h2>
           <p className="tnum text-sm whitespace-nowrap text-(--color-ink-2)" role="status">
-            {filled} of {target} picked
+            {recipes.length} {recipes.length === 1 ? 'recipe' : 'recipes'} picked
           </p>
         </div>
         <button
@@ -119,11 +115,14 @@ export default function YourWeek({
             ))}
           </ul>
         )}
-        {sides.length > 0 && (
-          <div className="border-t border-(--color-border) px-5 py-4 text-[13px]">
-            <h3 className="font-semibold">Added for your goals</h3>
-            <ul aria-label="Added for your goals" className="mt-1 space-y-0.5 text-(--color-ink-2)">
-              {sides.map((side) => (
+        {[
+          { title: 'Quick adds', group: sides.filter((side) => !side.snack) },
+          { title: 'Snacks', group: sides.filter((side) => side.snack) },
+        ].filter(({ group }) => group.length > 0).map(({ title, group }) => (
+          <div key={title} className="border-t border-(--color-border) px-5 py-4 text-[13px]">
+            <h3 className="font-semibold">{title}</h3>
+            <ul aria-label={title} className="mt-1 max-h-48 space-y-0.5 overflow-y-auto text-(--color-ink-2)">
+              {group.map((side) => (
                 <li key={side.name} className="flex justify-between gap-3">
                   <span>{side.name}</span>
                   <span className="tnum shrink-0">×{side.servings}</span>
@@ -131,7 +130,7 @@ export default function YourWeek({
               ))}
             </ul>
           </div>
-        )}
+        ))}
         <div className="border-t border-(--color-border) p-5 max-lg:hidden">
           {listAction(cn(button(), 'w-full'))}
         </div>

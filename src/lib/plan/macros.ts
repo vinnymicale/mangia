@@ -1,5 +1,5 @@
 /**
- * What a day's plan comes to for one person. Every slot is one serving. An
+ * What a day's plan comes to for one person. A slot can be more than one serving. An
  * estimate that leaves something out has to say so, so each entry that is not
  * fully counted is carried along by name.
  */
@@ -40,6 +40,13 @@ export interface LaneMacros {
 
 export function pickMacros(row: Macros): Macros {
   return { kcal: row.kcal, protein: row.protein, carbs: row.carbs, fat: row.fat, fiber: row.fiber }
+}
+
+/** Some number of servings of something. */
+export function scaleMacros(macros: Macros, servings: number): Macros {
+  return Object.fromEntries(
+    MACRO_KEYS.map((key) => [key, macros[key] === null ? null : macros[key] * servings]),
+  ) as Macros
 }
 
 export function sumLane(entries: ({ name: string } & SlotMacros)[]): LaneMacros {

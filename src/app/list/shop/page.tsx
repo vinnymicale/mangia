@@ -1,21 +1,24 @@
 import Link from 'next/link'
 import { BackLink, PageTitle, card } from '@/components/ui'
 import LoadFlyer from '@/app/list/flyer/LoadFlyer'
-import { flyerUrl, resolveConfig } from '@/lib/config'
-import { getWeekTarget, listWeekRecipes } from '@/lib/db/plan'
+import { flyerUrl } from '@/lib/config'
+import { listMembers } from '@/lib/db/household'
+import { listDishes, listPreplan, usualMeals } from '@/lib/db/preplan'
+import { listQuickAdds } from '@/lib/db/quickAdds'
+import { listWeekRecipes } from '@/lib/db/plan'
 import { listWeekSides } from '@/lib/db/shoppingList'
 import { replaceableItems } from '@/lib/db/weekDays'
 import { getShopSuggestions, type ShopRecipe, type ShopSuggestions } from '@/lib/db/suggest'
 import { formatFlyerDates } from '@/lib/flyer/flyer-shared'
-import { isoDay, parseIsoDay, startOfWeek, weekLabel } from '@/lib/plan/dates'
+import { mealIsOver } from '@/lib/plan/autofill'
+import { cellKey, COOKED } from '@/lib/plan/meals'
+import { calendarDay, daysOfWeek, isoDay, parseIsoDay, startOfWeek, weekLabel } from '@/lib/plan/dates'
 import { cn, formatMinutes } from '@/lib/utils'
-import { placesFilled } from '@/lib/plan/servings'
 import AddRecipe from './AddRecipe'
 import GenerateWeek from './GenerateWeek'
 import GoalSwitch from './GoalSwitch'
 import RecipeBrowser from './RecipeBrowser'
 import SwapRecipe from './SwapRecipe'
-import TargetStepper from './TargetStepper'
 import YourWeek from './YourWeek'
 import { parseSwaps } from './swaps'
 
@@ -63,19 +66,20 @@ export default async function ShopPage({
   const week = isoDay(weekStart)
   const weekAway = (weeks: number) => isoDay(new Date(weekStart.getTime() + weeks * 7 * 86_400_000))
 
-  const [config, ownTarget, picks, shop, replaceable, sides] = await Promise.all([
-    resolveConfig(),
-    getWeekTarget(weekStart),
+  const [picks, shop, replaceable, sides, preplan, dishes, usual, members, quickAdds] = await Promise.all([
     listWeekRecipes(weekStart),
     getShopSuggestions(weekStart, now, swaps),
     replaceableItems(weekStart, now),
     listWeekSides(weekStart, now),
+    listPreplan(weekStart, now),
+    listDishes(weekStart, now),
+    usualMeals(),
+    listMembers(),
+    listQuickAdds(),
   ])
   const pickedIds = new Set(picks.map((pick) => pick.recipeId))
-  const target = ownTarget ?? config.plan.recipesPerWeek
-  const filled = picks
-    .filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
-    .reduce((sum, pick) => sum + placesFilled(pick.times), 0)
+  const today = calendarDay(now)
+  const days = daysOfWeek(weekStart)
   const warning = shop.flyer && flyerWarning(shop.flyer)
   const heading = 'mb-3 text-xl font-bold'
 
@@ -96,20 +100,32 @@ export default async function ShopPage({
         <div className="min-w-0 flex-1 space-y-10">
           <div className="grid gap-8 md:grid-cols-2">
             <section>
-              <h2 className={heading}>How many recipes?</h2>
-              <TargetStepper key={week} week={week} target={target} />
-              <p className="mt-2 text-[13px] text-(--color-ink-2)">
-                For this week only. The usual number is in{' '}
-                <Link className="underline underline-offset-2" href="/settings">
-                  Settings
-                </Link>
-                .
+              <h2 className={heading}>Generate meals</h2>
+              <p className="text-sm text-(--color-ink-2)">
+                Tick the meals that need a recipe, around whatever is already planned.
               </p>
               <GenerateWeek
                 week={week}
-                left={Math.max(0, target - filled)}
                 replaceable={replaceable.length}
-                started={filled > 0}
+                started={picks.length > 0}
+                preplan={preplan}
+                people={members.map(({ id, name, sortOrder, color }) => ({ id, name, sortOrder, color }))}
+                options={[
+                  ...quickAdds.map(({ id, name, autoMeals }) => ({
+                    kind: 'quick' as const, id, name, meals: autoMeals,
+                  })),
+                  ...shop.library.map(({ id, title }) => ({
+                    kind: 'recipe' as const, id, name: title, meals: [],
+                  })),
+                ]}
+                firstDay={days.filter((date) => date < today).length}
+                dishes={dishes}
+                usual={usual}
+                over={COOKED.flatMap((meal) =>
+                  days.flatMap((date, day) =>
+                    mealIsOver(date, meal, today, now.getHours()) ? [cellKey({ day, meal })] : [],
+                  ),
+                )}
               />
             </section>
 
@@ -236,7 +252,6 @@ export default async function ShopPage({
 
         <YourWeek
           week={week}
-          target={target}
           picks={picks}
           sides={sides}
           options={shop.suggestions.map((recipe) => ({

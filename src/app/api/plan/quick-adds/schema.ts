@@ -12,5 +12,6 @@ export const quickAddSchema = z.object({
   fiber: amount,
   // Left out, they stay as they are.
   staple: z.boolean().optional(),
+  buy: z.string().trim().max(200).transform((text) => text || null).nullable().optional(),
   autoMeals: z.array(z.enum(MEALS)).optional(),
 })

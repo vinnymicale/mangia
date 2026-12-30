@@ -75,3 +75,21 @@ test('files a tag under a kind and keeps it after a reload', async ({ page, requ
   await page.reload()
   await expect(page.getByRole('combobox', { name: `Kind of ${tag}` })).toHaveValue('cuisine')
 })
+
+test('keeps seasonings, foods and quick adds apart, and remembers which are always there', async ({ page, request }) => {
+  const id = Date.now()
+  const quick = `Trail mix ${id}`
+  await request.post('/api/staples', { data: { name: `smoked salt ${id}` } })
+  await request.post('/api/staples', { data: { name: `quinoa ${id}` } })
+  await request.post('/api/plan/quick-adds', {
+    data: { name: quick, kcal: 150, protein: 4, carbs: 12, fat: 10, fiber: 2 },
+  })
+  await page.goto('/staples')
+  await expect(page.getByRole('region', { name: 'Seasonings and oils' }).getByText(`${id}`)).toHaveText(/^smoked salt/)
+  await expect(page.getByRole('region', { name: 'Foods to cook with' }).getByText(`${id}`)).toHaveText(/^quinoa/)
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok())
+  await page.getByRole('checkbox', { name: `Always have ${quick}` }).check()
+  await saved
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: `Always have ${quick}` })).toBeChecked()
+})

@@ -3,10 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { GripVertical, Printer, Trash2, X } from 'lucide-react'
+import { GripVertical, Trash2, X } from 'lucide-react'
 import { PageTitle, button, card, field } from '@/components/ui'
 import type { SelectOption } from '@/components/Select'
 import { SendToPlan, type ListRecipe } from '@/components/SendToPlan'
+import SnackReminder, { type SnackOption } from '@/components/SnackReminder'
 import { useRowDrag } from '@/components/useRowDrag'
 import { UNPLACED, groupByAisle, inAisleOrder, moveLine, type ListView } from '@/lib/list-shared'
 import { formatTimes } from '@/lib/scale'
@@ -22,6 +23,8 @@ export interface ShoppingItemView {
   category: string | null
   /** Its place in the aisle view, once anything there has been moved. */
   aisleOrder: number | null
+  /** Bought to snack on. */
+  snack: boolean
   sourceTitles: string[]
   sale: SaleView | null
 }
@@ -47,6 +50,7 @@ export function ShoppingListView({
   items,
   recipes,
   weeks,
+  snackOptions = [],
   initialView,
 }: {
   items: ShoppingItemView[]
@@ -54,6 +58,8 @@ export function ShoppingListView({
   recipes: ListRecipe[]
   /** The weeks recipes can be sent to on the Plan page, soonest first. */
   weeks: SelectOption[]
+  /** What could be added to snack on, before exporting. */
+  snackOptions?: SnackOption[]
   initialView: ListView
 }) {
   const router = useRouter()
@@ -285,7 +291,7 @@ export function ShoppingListView({
   }
 
   const line = (row: ShoppingItemView, index: number) => {
-    const source = row.sourceTitles.join(', ')
+    const source = [...(row.snack ? ['Snack'] : []), ...row.sourceTitles].join(', ')
     const { target } = drag
     const here = target !== null && target.section === (view === 'aisle' ? (row.category ?? UNPLACED) : '')
     return (
@@ -368,13 +374,11 @@ export function ShoppingListView({
         action={
           <div className="flex flex-wrap items-center gap-2">
             {rows.length > 0 && (
-              <Link
+              <SnackReminder
                 href={view === 'aisle' ? '/list/print?view=aisle' : '/list/print'}
-                className={button({ variant: 'secondary', size: 'sm' })}
-              >
-                <Printer className="size-3.5" aria-hidden />
-                Export
-              </Link>
+                snacks={rows.filter((row) => row.snack && !row.checked).map((row) => row.name)}
+                options={snackOptions}
+              />
             )}
             <Link href="/list/shop" className={button({ size: 'sm' })}>
               Plan this week&rsquo;s shop

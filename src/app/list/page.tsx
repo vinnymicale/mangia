@@ -5,7 +5,10 @@ import { PageTabs } from '@/components/PageTabs'
 import { RecipePicker } from '@/components/RecipePicker'
 import { ShoppingListView } from '@/components/ShoppingListView'
 import { toListView } from '@/lib/list-shared'
-import { isoDay, monthDay, weekLabel, weekStartsBetween } from '@/lib/plan/dates'
+import { listQuickAdds } from '@/lib/db/quickAdds'
+import { quickAddSales } from '@/lib/db/quickAddSales'
+import { formatMacros } from '@/lib/plan/macros'
+import { calendarDay, isoDay, monthDay, weekLabel, weekStartsBetween } from '@/lib/plan/dates'
 import { getListLines } from './lines'
 
 export const dynamic = 'force-dynamic'
@@ -18,14 +21,25 @@ export default async function ListPage({
 }: {
   searchParams: Promise<{ view?: string }>
 }) {
-  const [{ view }, { lines, recipes }, library, onList] = await Promise.all([
+  const [{ view }, { lines, recipes }, library, onList, quickAdds] = await Promise.all([
     searchParams,
     getListLines(),
     listPickableRecipes(),
     recipesOnList(),
+    listQuickAdds(),
   ])
 
   const today = new Date()
+  const snacks = quickAdds.filter((quickAdd) => quickAdd.autoMeals.includes('snack'))
+  const onSale = await quickAddSales(snacks, today, calendarDay(today))
+  const snackOptions = snacks
+    .map((snack) => ({
+      id: snack.id,
+      name: snack.name,
+      facts: formatMacros(snack),
+      sale: onSale.get(snack.id) ?? null,
+    }))
+    .sort((a, b) => Number(b.sale !== null) - Number(a.sale !== null))
   const planned = await plannedWeeks(recipes, today)
   const weeks = weekStartsBetween(today, WEEKS_AHEAD).map((start) => {
     const label = weekLabel(start, today)
@@ -51,6 +65,7 @@ export default async function ListPage({
             }
           })}
           weeks={weeks}
+          snackOptions={snackOptions}
           initialView={toListView(view)}
         />
         <RecipePicker recipes={library} onList={Object.fromEntries(onList)} />

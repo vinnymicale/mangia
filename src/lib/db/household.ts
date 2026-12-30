@@ -64,6 +64,7 @@ export async function listMembers(): Promise<Member[]> {
     sortOrder: row.sortOrder,
     slotCount: byMember.get(row.id) ?? 0,
     goals: toGoals(row),
+    color: row.color,
   }))
 }
 
@@ -76,7 +77,7 @@ export async function createMember(name: string): Promise<Member> {
   const row = await db.householdMember.create({
     data: { name, sortOrder: (last?.sortOrder ?? -1) + 1 },
   })
-  return { id: row.id, name: row.name, sortOrder: row.sortOrder, slotCount: 0, goals: toGoals(row) }
+  return { id: row.id, name: row.name, sortOrder: row.sortOrder, slotCount: 0, goals: toGoals(row), color: row.color }
 }
 
 /**
@@ -85,11 +86,12 @@ export async function createMember(name: string): Promise<Member> {
  */
 export async function updateMember(
   id: string,
-  patch: { name?: string; sortOrder?: number },
+  patch: { name?: string; sortOrder?: number; color?: string | null },
 ): Promise<void> {
-  const data: { name?: string; sortOrder?: number } = {}
+  const data: typeof patch = {}
   if (patch.name !== undefined) data.name = patch.name
   if (patch.sortOrder !== undefined) data.sortOrder = patch.sortOrder
+  if (patch.color !== undefined) data.color = patch.color
   if (Object.keys(data).length === 0) return
   await db.householdMember.update({ where: { id }, data })
 }

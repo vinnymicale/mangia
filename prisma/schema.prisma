@@ -212,6 +212,8 @@ model ShoppingListItem {
   checked      Boolean @default(false)
   manualText   String?
   note         String?
+  /// Bought to snack on, so it has a section of its own.
+  snack        Boolean @default(false)
   sortOrder    Int     @default(0)
   /// Place in the aisle view once anything there is dragged. Null comes last.
   aisleOrder   Int?
@@ -275,6 +277,8 @@ model HouseholdMember {
   goalCarbs   Float?
   goalFat     Float?
   goalFiber   Float?
+  /// "#2d5e39", or null for the color their place in the order gives.
+  color       String?
   slots     PlanSlot[]
 }
 
@@ -308,12 +312,18 @@ model PlanItem {
   /// Null = not tracked: the item never greys out (e.g. a recipe saved
   /// without servings).
   servings  Int?
+  /// How many of those servings were added for bigger portions, so that made
+  /// for three is not taken for a second night of leftovers.
+  extra     Int      @default(0)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   /// When this went on the shopping list, so it is only put there once.
   listedAt  DateTime?
   /// Set only for kind `quick`.
   quickAddId String?
+  /// Decided before the week was generated. The generator neither takes it out
+  /// nor, for a quick add, puts it anywhere else.
+  settled   Boolean  @default(false)
 
   recipe   Recipe?    @relation(fields: [recipeId], references: [id], onDelete: SetNull)
   quickAdd QuickAdd?  @relation(fields: [quickAddId], references: [id], onDelete: SetNull)
@@ -339,6 +349,8 @@ model QuickAdd {
   fiber      Float?
   /// Always in the house, so it never goes on the shopping list.
   staple     Boolean   @default(false)
+  /// What to put on the shopping list for it, comma separated. Null is its name.
+  buy        String?
   /// The meals the week generator may put it beside to reach someone's goals,
   /// comma separated. Empty is never.
   autoMeals  String    @default("lunch,dinner")
@@ -357,7 +369,7 @@ model PlanSlot {
   id        String   @id @default(cuid())
   /// The calendar day, at UTC midnight.
   date      DateTime
-  /// breakfast | lunch | dinner.
+  /// breakfast | lunch | dinner | snack.
   meal      String
   itemId    String
   /// Whose meal this is. Null = no member: either the household is empty
@@ -365,6 +377,8 @@ model PlanSlot {
   memberId  String?
   /// Several items can share a slot (a main and a side), so order matters.
   sortOrder Int      @default(0)
+  /// How many servings this person has of it.
+  servings  Float    @default(1)
   /// Put here by the week generator, which may take it off again. Moving a
   /// recipe by hand makes it the cook's own.
   auto      Boolean  @default(false)
@@ -441,17 +455,6 @@ model FlyerMatch {
   ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
 
   @@unique([store, externalId, ingredientId])
-}
-
-/**
- * How many recipes the cook wants in one particular week. No row means the
- * saved default. Its own table rather than a column on PlanItem, because the
- * number belongs to the week and exists before anything is in it.
- */
-model WeekTarget {
-  /// Monday, at UTC midnight, as on PlanItem.
-  weekStart DateTime @id
-  recipes   Int
 }
 
 /**

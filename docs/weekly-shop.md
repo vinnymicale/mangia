@@ -1,20 +1,21 @@
 # Planning a week's shop from the Market Basket flyer
 
-Pick how many recipes you want, see which ones use what is on sale, and put
-them on the shopping list with the sale prices marked.
+See which recipes use what is on sale, choose some or have a week generated, and
+put them on the shopping list with the sale prices marked.
 
 ## One-time setup
 
-1. In **Settings**, set the usual number of recipes a week, the tags every
+1. In **Settings**, set the tags every
    suggestion must have (such as `gluten-free`), and the foods to avoid. The
    tags, foods and preferences are optional and start empty, which means every
-   recipe can be suggested. The number is only the goal shown while planning a
-   shop; it does not limit the Plan board or the shopping list. A recipe missing
+   recipe can be suggested. A recipe missing
    a required tag is not suggested, so tag recipes accurately. These are filters
    on tags and names, not an allergy check.
 2. In **Settings**, under **Staples & tags**, add the oils and seasonings you always have. The page offers
    the ones your recipes use. Until they are staples, every recipe asks for olive
-   oil, and a sale on it counts as a reason to cook nearly everything.
+   oil, and a sale on it counts as a reason to cook nearly everything. Quick adds
+   are listed there too: tick the ones you always have. The same page can add a set
+   of gluten-free, dairy-free snacks, each with its macros.
 
 3. Optional: in **Settings**, under **Household**, set daily goals for anyone who
    has them: calories, protein, carbs, fat and fiber. Suggestions then lead with
@@ -32,7 +33,9 @@ them on the shopping list with the sale prices marked.
    matched on its own; a product that only might be the ingredient is asked
    about once and remembered. With an LLM configured it answers what it can
    first. Only certain matches count as sales.
-4. Add recipes until the count is met. Each suggestion says why it is there. If
+4. Add recipes, or have them chosen as below. Each suggestion says why it is there. One
+   that uses the rest of a package another pick only partly uses moves up, and says
+   so. If
    you want what is on sale but not that dish, press **Swap** and pick another
    recipe that uses it. A swap lasts while you plan that week; to undo it, swap
    back.
@@ -41,34 +44,57 @@ them on the shopping list with the sale prices marked.
 
 ### Letting it choose
 
-**Generate the week** fills the places left, using the same ranking with some
+**Generate the week** first asks what is already planned. Add a quick add, a recipe,
+or anything typed, such as "Dinner out", then pick its meal and tick the days for each
+person. Tap a name to tick or clear the whole week. A quick add listed there goes only
+where it is ticked, so a shake can be for one person and not the other, and the
+generator adds it nowhere else that week. A recipe with no day ticked goes on
+one of the meals ticked below. Quick adds are ticked the same way the next week, ready
+to change.
+
+Then tick the meals that need a recipe: each breakfast, lunch and dinner of the week, or
+a meal's name for all of its days. What is planned shows in its place and is left alone.
+Where only one person has something, the recipe is for the others. The same meals are
+ticked the next week.
+
+Each ticked meal gets a recipe of its own. Lower **Cook** and the rest become leftovers
+of something cooked up to three days earlier, lunches first, with the recipe made
+again as needed. Breakfasts only get recipes tagged `breakfast`, and other meals never do.
+
+Recipes are chosen using the same ranking with some
 chance added. Recipes planned in the two weeks before or after are left out while
 there are enough others. When it goes by macro goals, recipes using something on
 sale come first as long as they fit about as well as the rest, with up to two of
 any one protein chosen that way. **Generate a different week** starts over, but leaves
 anything on the shopping list, or that you put on a day yourself.
 
-The recipes also go onto the week's days on the **Plan** page: dinners first, then
-lunches, for everyone in the household. A meal that already has something in it is
-left alone, and so are meals that have passed. A recipe that makes enough for more
-than one meal fills a second one within three days.
+The recipes go onto the ticked meals on the **Plan** page. Recipes already in the week
+with no day are used first. **Fill more meals** adds to a week that has some.
 
-If someone has macro goals and **Match macro goals** is on, quick adds are put
-beside those recipes where that day would fall short, at most three to a meal and
-each once a day. A meal with nothing planned keeps its share of the day, so an open
+If someone has macro goals and **Match macro goals** is on, each recipe is first
+split between the people eating it to suit their goals. Portions go from half a
+serving to three, in quarters, so the same dinner can be 1.25 and 0.75, or 2.25 and
+1.75. What they come to is always whole servings. When that is more than the recipe
+makes, it is made for more, and the shopping list has the ingredients to match.
+Nobody gets more than about half a day's calories from one dish. Change a portion with the **×** number
+beside a meal on the **Plan** page. One you set yourself is kept when the week is
+generated again.
+
+Quick adds then go beside those recipes where that day would still fall short, at
+most three to a meal and each once a day. Of those that suit the
+day about equally, ones on sale come first. A meal with nothing planned keeps its share of the day, so an open
 lunch does not mean a bigger dinner. In a quick add's settings, choose which meals it
 may be added to; with none ticked it never is. One for breakfast can fill an empty
 breakfast. **Add to shopping list** includes these
 quick adds, counted in servings, except the ones marked as staples. Ones you put on
-a day yourself are not added to the list.
+a day yourself on the **Plan** page are not added to the list, apart from snacks.
 
 Beside each pick in **Your week**:
 
 - **Swap** trades it for another recipe, or drops it and makes more of another
   one you picked. Any days it was on follow the change, and the quick adds beside
   it are chosen again.
-- **Double** makes it twice, for leftovers. It then fills two of the week's
-  places, and twice as much goes on the shopping list.
+- **Double** makes it twice, for leftovers. Twice as much goes on the shopping list.
 
 Both stop once the recipe is on the shopping list.
 
@@ -89,6 +115,13 @@ the flyer itself there.
 Bakery, Beer & Wine, Cheese Shoppe, Delicatessen, Market's Cafe, Market's Kitchen
 and Sushi are left out, though a product there that a recipe uses still shows
 under **On sale for your recipes**.
+
+## Snacks
+
+Each day on the **Plan** page has a **Snack** row, and planned snacks go on the
+shopping list under **What to buy** from the quick add's settings, or its name if
+that is empty. **Export** asks whether any are missing first: add one from your quick
+adds, with the ones on sale at the top, or type your own.
 
 ## Changing the week afterwards
 

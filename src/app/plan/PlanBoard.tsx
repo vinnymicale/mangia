@@ -10,10 +10,13 @@ import type { PlanWeek, PoolItem, SlotEntry } from '@/lib/db/plan'
 import type { QuickAdd } from '@/lib/db/quickAdds'
 import { hasGoals } from '@/lib/plan/goals'
 import { formatMacros, type LaneMacros, type Macros } from '@/lib/plan/macros'
-import GoalBars from './GoalBars'
+import GoalTotals from './GoalTotals'
+import Portion from './Portion'
+import { memberTone } from '@/lib/member-color'
 import type { Member } from '@/lib/db/household-shared'
 import { poolRowState, sortPoolRows, isPlannable } from '@/lib/plan/servings'
-import { MEALS, planHref, type PlanWindow } from './window'
+import { MEALS, planHref, type Meal, type PlanWindow } from './window'
+import { QUIET } from './quiet'
 import { DeleteButton } from '@/components/DeleteButton'
 import { MemberAvatar } from '@/components/MemberAvatar'
 import RemoveButton from './RemoveButton'
@@ -25,6 +28,8 @@ import ServingsStepper from './ServingsStepper'
 // "23 Mon", and the column heading reads weekday first.
 const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' })
 const DAY_NUM = new Intl.DateTimeFormat('en-US', { day: 'numeric', timeZone: 'UTC' })
+const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' })
+const LONG_WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' })
 
 function dayHeading(day: Date): string {
   return `${WEEKDAY.format(day)} ${DAY_NUM.format(day)}`
@@ -54,8 +59,8 @@ function pickBody(pick: Pick) {
 }
 
 /**
- * One row of slots inside a day. A member's lane, or the unassigned lane --
- * which has no member and is shown only on days that still have slots in it.
+ * One column of a day. A member's lane, or the unassigned lane -- which has no
+ * member and is shown only on days that still have slots in it.
  */
 interface Lane {
   /** Null is the unassigned lane. */
@@ -80,8 +85,8 @@ function lanesForDay(
 
   const hasUnassigned = MEALS.some((meal) => (week.slots[slotKey(day, meal, null)] ?? []).length > 0)
   const lanes: Lane[] = members.map((member) => ({ member, key: member.id }))
-  // Above the people, not below: it is a leftover to clear, and burying it
-  // under three lanes is how it gets forgotten.
+  // Before the people, not after: it is a leftover to clear, and burying it
+  // behind three lanes is how it gets forgotten.
   if (hasUnassigned) lanes.unshift({ member: null, key: 'none' })
   return lanes
 }
@@ -96,6 +101,7 @@ export default function PlanBoard({
   window: planWindow,
   members,
   quickAdds,
+  today,
   importBox,
 }: {
   week: PlanWeek
@@ -104,6 +110,8 @@ export default function PlanBoard({
   members: Member[]
   /** The same list in every week. */
   quickAdds: QuickAdd[]
+  /** The day it is where the server runs, to mark it. */
+  today: string
   /**
    * The paste box, passed in rather than rendered here: it belongs in the
    * sidebar beside the week, but it is composed on the server and this
@@ -125,9 +133,16 @@ export default function PlanBoard({
 
   // Every lane of every meal is a place something can go. With nobody in the
   // household there is still one lane, hence the floor of 1.
-  const capacity = 7 * MEALS.length * Math.max(members.length, 1)
+  // Snacks are extra, so a week without any is not short of a meal.
+  const capacity = 7 * (MEALS.length - 1) * Math.max(members.length, 1)
   // A main and its side are one meal.
-  const placed = Object.values(week.slots).filter((entries) => entries.length > 0).length
+  const placed = daysOfWeek(week.weekStart)
+    .flatMap((day) =>
+      MEALS.filter((meal) => meal !== 'snack').flatMap((meal) =>
+        [null, ...members.map((member) => member.id)].map((id) => week.slots[slotKey(day, meal, id)]),
+      ),
+    )
+    .filter((entries) => entries !== undefined && entries.length > 0).length
   const tally = `${week.pool.length} ${week.pool.length === 1 ? 'item' : 'items'} \u00b7 ${placed} of ${capacity} meals planned`
 
   async function send(url: string, init: RequestInit, failure: string) {
@@ -201,7 +216,7 @@ export default function PlanBoard({
    * re-select between each. It clears when the servings run out, because
    * tapping on with nothing left would quietly over-plan.
    */
-  function tapSlot(date: Date, meal: string, memberId: string | null) {
+  function tapSlot(date: Date, meal: Meal, memberId: string | null) {
     if (selected === null) return
     const pick = selected
     // A quick add never runs out, so it stays selected for the next day.
@@ -265,7 +280,12 @@ export default function PlanBoard({
             key={member.id}
             className="inline-flex items-center gap-1.5 text-[12px] text-(--color-ink)"
           >
-            <MemberAvatar name={member.name} sortOrder={member.sortOrder} size="sm" />
+            <MemberAvatar
+              name={member.name}
+              sortOrder={member.sortOrder}
+              color={member.color}
+              size="sm"
+            />
             {member.name}
           </span>
         ))}
@@ -288,177 +308,33 @@ export default function PlanBoard({
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(316px,22vw,460px)] xl:gap-8">
         <div className="min-w-0 space-y-4">
           {/*
-            One row per day, not one column: seven day columns are ~135px each on
-            a laptop, which breaks "Creamy Mushroom + Greens Fusilli" over five
-            lines. As rows, the date sits in a narrow left gutter and the three
-            meals share the remaining width, however wide the window is, and the
-            week still reads top-to-bottom. Below sm there is no room for four
-            columns, so a day stacks: heading, then its three meals.
+            A card per day, so where one ends and the next begins is never in
+            doubt. Inside it people are columns and meals are rows: reading down
+            is one person's day, reading across is one meal, and each person's
+            total closes the day at the foot of their column. On a phone the
+            columns stack under each meal, with the person's circle beside them.
           */}
-          <div className="flex flex-col">
-            {/*
-              The meal names only need saying once, above the columns. The
-              grid has to match a lane's: the date gutter, then the chip
-              gutter when there is a household, then the three meals.
-            */}
-            <div
-              className={cn(
-                'mb-2 hidden gap-2.5 sm:grid',
-                members.length > 0
-                  ? 'sm:grid-cols-[92px_74px_repeat(3,minmax(0,1fr))]'
-                  : 'sm:grid-cols-[92px_repeat(3,minmax(0,1fr))]',
-              )}
-              aria-hidden="true"
-            >
-              <span />
-              {members.length > 0 && <span />}
-              {MEALS.map((meal) => (
-                <span
-                  key={meal}
-                  className="text-[11px] uppercase tracking-[0.06em] text-(--color-ink-2)"
-                >
-                  {meal}
-                </span>
-              ))}
-            </div>
-
-            {daysOfWeek(week.weekStart).map((day, index) => {
-              const heading = dayHeading(day)
-              return (
-                <div
-                  key={isoDate(day)}
-                  data-date={isoDate(day)}
-                  role="group"
-                  aria-label={heading}
-                  className={cn(
-                    'grid grid-cols-1 items-start gap-2.5 py-2.5',
-                    'sm:grid-cols-[92px_minmax(0,1fr)]',
-                    // A rule between rows, and none above the first.
-                    index > 0 && 'border-t border-(--color-border)',
-                    index === 0 && 'pt-0',
-                  )}
-                >
-                  <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:items-start sm:gap-0.5 sm:pt-1">
-                    <h3 className="text-[14px] font-bold text-(--color-ink)">{heading}</h3>
-                    <DeleteButton
-                      endpoint={`/api/plan/days/${isoDate(day)}`}
-                      redirectTo={planHref(planWindow)}
-                      label="clear"
-                      confirmLabel={`Clear ${heading}`}
-                    />
-                  </div>
-
-                  {/*
-                    The lanes of a day, stacked. The three meal columns live
-                    inside each lane rather than wrapping them, so adding a
-                    person adds a row and never widens a column -- the whole
-                    reason the date sits in a gutter of its own.
-                  */}
-                  <div className="flex min-w-0 flex-col gap-1.5">
-                    {/*
-                      "Everyone has this", one row of buttons per day, shown
-                      only while something is selected. Above the lanes rather
-                      than inside one, because it acts on the whole column.
-                      Hidden with nobody in the household: filling one lane is
-                      what tapping it already does.
-                    */}
-                    {selected !== null && members.length > 1 && (
-                      <div
-                        className={cn(
-                          'hidden gap-2.5 sm:grid',
-                          'sm:grid-cols-[74px_repeat(3,minmax(0,1fr))]',
-                        )}
-                      >
-                        <span className="text-[11px] text-(--color-ink-2)">everyone</span>
-                        {MEALS.map((meal) => (
-                          <button
-                            key={meal}
-                            type="button"
-                            className={cn(
-                              'cursor-pointer rounded-[7px] border border-dashed',
-                              'border-(--color-accent) px-2 py-0.5 text-[11px]',
-                              'text-(--color-accent) transition-colors',
-                              'hover:bg-(--color-accent-soft)',
-                            )}
-                            aria-label={`Give everyone ${selectedName ?? 'this'} for ${heading} ${meal}`}
-                            onClick={() => void fillMeal(day, meal)}
-                          >
-                            fill {meal}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {lanesForDay(week, day, members).map((lane) => (
-                      <div
-                        key={lane.key}
-                        className={cn(
-                          // items-stretch so the three meals of one lane share
-                          // a floor: a wrapped recipe name in dinner should
-                          // raise the whole lane, not leave breakfast short.
-                          'grid min-w-0 grid-cols-1 items-stretch gap-2.5',
-                          members.length > 0
-                            ? 'sm:grid-cols-[74px_repeat(3,minmax(0,1fr))]'
-                            : 'sm:grid-cols-[repeat(3,minmax(0,1fr))]',
-                        )}
-                      >
-                        {/*
-                          With nobody in the household there is one lane and no
-                          chip: the board reads exactly as it did before lanes.
-                        */}
-                        {members.length > 0 && (
-                          <div className="flex items-center gap-1.5 sm:pt-1">
-                            <MemberAvatar
-                              name={lane.member?.name ?? '?'}
-                              sortOrder={lane.member?.sortOrder ?? 0}
-                              size="sm"
-                              unassigned={lane.member === null}
-                            />
-                            <span
-                              className={cn(
-                                'min-w-0 truncate text-[12px]',
-                                lane.member === null
-                                  ? 'text-(--color-ink-2) italic'
-                                  : 'text-(--color-ink)',
-                              )}
-                            >
-                              {lane.member?.name ?? 'Unassigned'}
-                            </span>
-                          </div>
-                        )}
-                        {MEALS.map((meal) => (
-                          <SlotCell
-                            key={meal}
-                            meal={meal}
-                            entries={week.slots[slotKey(day, meal, lane.member?.id ?? null)] ?? []}
-                            label={
-                              lane.member === null
-                                ? `${heading} ${meal}`
-                                : `${heading} ${meal}, ${lane.member.name}`
-                            }
-                            armed={selected !== null}
-                            dragging={drag !== null}
-                            onTap={() => tapSlot(day, meal, lane.member?.id ?? null)}
-                            onDrop={() => drop(day, meal, lane.member?.id ?? null)}
-                            onEntryDragStart={(id) => setDrag({ kind: 'slot', id })}
-                            onEntryDragEnd={() => setDrag(null)}
-                          />
-                        ))}
-                        <LaneTotal
-                          macros={week.macros[laneKey(day, lane.member?.id ?? null)]}
-                          label={
-                            lane.member === null
-                              ? `${heading} macros`
-                              : `${heading} macros, ${lane.member.name}`
-                          }
-                          household={members.length > 0}
-                          goals={lane.member?.goals ?? null}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
+          <div className="flex flex-col gap-4">
+            {daysOfWeek(week.weekStart).map((day) => (
+              <DayCard
+                key={isoDate(day)}
+                day={day}
+                today={isoDate(day) === today}
+                past={isoDate(day) < today}
+                week={week}
+                lanes={lanesForDay(week, day, members)}
+                household={members.length > 0}
+                clearTo={planHref(planWindow)}
+                fillName={selected !== null && members.length > 1 ? (selectedName ?? 'this') : null}
+                armed={selected !== null}
+                dragging={drag !== null}
+                onFill={(meal) => void fillMeal(day, meal)}
+                onTap={(meal, memberId) => tapSlot(day, meal, memberId)}
+                onDrop={(meal, memberId) => drop(day, meal, memberId)}
+                onEntryDragStart={(id) => setDrag({ kind: 'slot', id })}
+                onEntryDragEnd={() => setDrag(null)}
+              />
+            ))}
           </div>
 
           {/*
@@ -568,21 +444,214 @@ export default function PlanBoard({
   )
 }
 
+/** One day: its meals down the side, its people across, and their totals last. */
+function DayCard({
+  day,
+  today,
+  past,
+  week,
+  lanes,
+  household,
+  clearTo,
+  fillName,
+  armed,
+  dragging,
+  onFill,
+  onTap,
+  onDrop,
+  onEntryDragStart,
+  onEntryDragEnd,
+}: {
+  day: Date
+  today: boolean
+  past: boolean
+  week: PlanWeek
+  lanes: Lane[]
+  /** Somebody lives here, so the columns have names. */
+  household: boolean
+  clearTo: string
+  /** What a whole meal can be filled with, while something is selected. */
+  fillName: string | null
+  /** There is a selection waiting, so a cell does something when tapped. */
+  armed: boolean
+  dragging: boolean
+  onFill: (meal: Meal) => void
+  onTap: (meal: Meal, memberId: string | null) => void
+  onDrop: (meal: Meal, memberId: string | null) => void
+  onEntryDragStart: (id: string) => void
+  onEntryDragEnd: () => void
+}) {
+  const heading = dayHeading(day)
+  const macrosOf = (lane: Lane) => week.macros[laneKey(day, lane.member?.id ?? null)]
+  const row = 'grid grid-cols-1 sm:grid-cols-[84px_repeat(var(--lanes),minmax(0,1fr))]'
+
+  return (
+    <div
+      data-date={isoDate(day)}
+      role="group"
+      aria-label={heading}
+      style={{ '--lanes': lanes.length } as React.CSSProperties}
+      className={cn(
+        'overflow-hidden rounded-[11px] border bg-(--color-surface-hi)',
+        today ? 'border-(--color-accent)' : 'border-(--color-border-hi)',
+      )}
+    >
+      <div
+        className={cn(
+          'flex items-center gap-2.5 border-b px-3 py-1.5',
+          today
+            ? 'border-(--color-accent) bg-(--color-accent) text-(--color-accent-ink)'
+            : 'border-(--color-border-hi) bg-(--color-border)/60 text-(--color-ink)',
+        )}
+      >
+        <h3 className="text-[15px] font-bold">
+          {LONG_WEEKDAY.format(day)}
+          <span className={cn('ml-2 text-[13px] font-medium', !today && 'text-(--color-ink-2)')}>
+            {MONTH.format(day)} {DAY_NUM.format(day)}
+          </span>
+        </h3>
+        {today && <span className="text-[12px] font-semibold">Today</span>}
+        <span className={cn('ml-auto', today && 'rounded-[7px] bg-(--color-surface-hi)')}>
+          <DeleteButton
+            endpoint={`/api/plan/days/${isoDate(day)}`}
+            redirectTo={clearTo}
+            label="clear"
+            confirmLabel={`Clear ${heading}`}
+          />
+        </span>
+      </div>
+
+      <div className={cn(past && 'opacity-75')}>
+        {/* Whose column is whose. On a phone each cell says so itself. */}
+        {household && (
+          <div className={cn(row, 'hidden border-b border-(--color-border) sm:grid')} aria-hidden="true">
+            <span />
+            {lanes.map((lane) => (
+              <span
+                key={lane.key}
+                className="min-w-0 border-l border-(--color-border) px-3 pt-1.5"
+              >
+                <LaneName lane={lane} className="pb-1.5" />
+                {lane.member !== null && (
+                  <span
+                    className="block h-[3px] rounded-t-full"
+                    style={{ backgroundColor: memberTone(lane.member).solid }}
+                  />
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {MEALS.map((meal) => (
+          <div key={meal} className={cn(row, 'border-b border-(--color-border)')}>
+            <div className="flex items-center gap-2 px-3 pt-2 sm:flex-col sm:items-start sm:gap-1 sm:py-2">
+              <span className="text-[12px] font-semibold text-(--color-ink-2) capitalize">{meal}</span>
+              {/* Everyone has this: one tap for the whole row. */}
+              {fillName !== null && (
+                <button
+                  type="button"
+                  className={cn(
+                    'cursor-pointer rounded-[7px] border border-dashed border-(--color-accent) px-2 py-0.5',
+                    'text-[11px] text-(--color-accent) transition-colors hover:bg-(--color-accent-soft)',
+                  )}
+                  aria-label={`Give everyone ${fillName} for ${heading} ${meal}`}
+                  onClick={() => onFill(meal)}
+                >
+                  everyone
+                </button>
+              )}
+            </div>
+            {lanes.map((lane) => (
+              <div key={lane.key} className="flex min-w-0 border-(--color-border) max-sm:items-start sm:border-l">
+                {household && (
+                  <span className="pt-2 pl-3 sm:hidden">
+                    <LaneAvatar lane={lane} />
+                  </span>
+                )}
+                <SlotCell
+                  meal={meal}
+                  entries={week.slots[slotKey(day, meal, lane.member?.id ?? null)] ?? []}
+                  label={
+                    lane.member === null ? `${heading} ${meal}` : `${heading} ${meal}, ${lane.member.name}`
+                  }
+                  armed={armed}
+                  dragging={dragging}
+                  onTap={() => onTap(meal, lane.member?.id ?? null)}
+                  onDrop={() => onDrop(meal, lane.member?.id ?? null)}
+                  onEntryDragStart={onEntryDragStart}
+                  onEntryDragEnd={onEntryDragEnd}
+                />
+              </div>
+            ))}
+          </div>
+        ))}
+
+        {/* Only once there is something to add up. */}
+        {lanes.some((lane) => macrosOf(lane) !== undefined) && (
+          <div className={cn(row, 'bg-(--color-surface)')}>
+            <span className="px-3 pt-2 text-[12px] font-semibold text-(--color-ink) sm:py-2">Day total</span>
+            {lanes.map((lane) => (
+              <div key={lane.key} className="min-w-0 border-(--color-border) px-3 py-2 sm:border-l">
+                {household && macrosOf(lane) !== undefined && (
+                  <LaneName lane={lane} className="mb-1 sm:hidden" />
+                )}
+                <LaneTotal
+                  macros={macrosOf(lane)}
+                  label={
+                    lane.member === null ? `${heading} macros` : `${heading} macros, ${lane.member.name}`
+                  }
+                  goals={lane.member?.goals ?? null}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function LaneAvatar({ lane: { member } }: { lane: Lane }) {
+  return (
+    <MemberAvatar
+      name={member?.name ?? '?'}
+      sortOrder={member?.sortOrder ?? 0}
+      color={member?.color}
+      size="sm"
+      unassigned={member === null}
+    />
+  )
+}
+
+function LaneName({ lane, className }: { lane: Lane; className?: string }) {
+  return (
+    <span className={cn('flex min-w-0 items-center gap-1.5', className)}>
+      <LaneAvatar lane={lane} />
+      <span
+        className={cn(
+          'min-w-0 truncate text-[13px]',
+          lane.member === null ? 'text-(--color-ink-2) italic' : 'font-semibold text-(--color-ink)',
+        )}
+      >
+        {lane.member?.name ?? 'Unassigned'}
+      </span>
+    </span>
+  )
+}
+
 /**
- * What one person's day comes to, under their meals. Whatever it leaves out is
- * named, because a total that is quietly short is worse than none.
+ * What one person's day comes to. Whatever it leaves out is named, because a
+ * total that is quietly short is worse than none.
  */
 function LaneTotal({
   macros,
   label,
-  household,
   goals,
 }: {
   /** Undefined when nothing is planned. */
   macros: LaneMacros | undefined
   label: string
-  /** There is a name column to stay clear of. */
-  household: boolean
   /** Null for a lane that is nobody's. */
   goals: Macros | null
 }) {
@@ -590,20 +659,13 @@ function LaneTotal({
   const { totals, gaps } = macros
   const compared = goals !== null && hasGoals(goals)
   return (
-    <div
-      role="note"
-      aria-label={label}
-      className={cn(
-        '-mt-1 text-[12px] text-(--color-ink-2)',
-        household ? 'sm:col-start-2 sm:col-end-[-1]' : 'sm:col-span-full',
-      )}
-    >
-      {compared && <GoalBars totals={totals} goals={goals} />}
+    <div role="note" aria-label={label} className="text-[12px] text-(--color-ink-2)">
+      {compared && <GoalTotals totals={totals} goals={goals} />}
       {totals !== null && !compared && (
         <span className="font-medium text-(--color-ink)">&asymp; {formatMacros(totals)}</span>
       )}
       {gaps.length > 0 && (
-        <span>
+        <span className={cn(compared && 'mt-1.5 block')}>
           {totals !== null && !compared && ' · '}
           {totals === null ? 'No macros: ' : 'Partial: '}
           {gaps.map((gap) => `${gap.name} (${gap.reason})`).join(', ')}
@@ -613,12 +675,7 @@ function LaneTotal({
   )
 }
 
-/**
- * One lane's cell for one meal: a drop target and a tap target.
- *
- * Its own component because a day now renders N lanes x 3 meals of these, and
- * the handlers it needs are the same every time -- only the lane differs.
- */
+/** One person's meal: a drop target and a tap target. */
 function SlotCell({
   meal,
   entries,
@@ -651,24 +708,21 @@ function SlotCell({
     <div
       data-meal={meal}
       className={cn(
-        'rounded-[9px] border border-(--color-border) transition-colors',
-        // Shallower than the single-lane board: a day is N rows now, and at
-        // 64px a three-person week does not fit on a screen.
-        'min-h-[38px]',
+        'min-h-[36px] min-w-0 flex-1 transition-colors',
         // The slot only does something when there is a selection to drop into
         // it, so it only looks clickable then.
         armed
-          ? 'cursor-pointer border-dashed border-(--color-accent) hover:bg-(--color-accent-soft)'
+          ? 'cursor-pointer outline-1 -outline-offset-3 outline-(--color-accent) outline-dashed hover:bg-(--color-accent-soft)'
           : 'cursor-default',
-        dragging && 'border-dashed border-(--color-border-hi)',
+        dragging && 'outline-1 -outline-offset-3 outline-(--color-border-hi) outline-dashed',
       )}
       role="button"
       tabIndex={0}
       aria-label={label}
       onClick={(event) => {
-        // A tap on an entry's own Remove button is not a tap on the slot; a
-        // tap anywhere else in it is.
-        if ((event.target as HTMLElement).closest('button') !== null) return
+        // A tap on an entry's own controls is not a tap on the slot; a tap
+        // anywhere else in it is.
+        if ((event.target as HTMLElement).closest('button, select') !== null) return
         onTap()
       }}
       onKeyDown={(event) => {
@@ -686,21 +740,19 @@ function SlotCell({
         onDrop()
       }}
     >
-      {/* The column header above the week says the meal once, but it is hidden
-          on the stacked phone layout and invisible to the row that scrolled
-          past it, so each slot keeps its own label. */}
-      <span className="block px-2 pt-1.5 text-[11px] uppercase tracking-[0.06em] text-(--color-ink-2) sm:sr-only">
-        {meal}
-      </span>
-      <ul className="space-y-1 px-2 pb-1.5 sm:pt-1.5">
+      <ul className="px-1.5 py-1">
         {entries.map((entry) => (
           <li
             key={entry.id}
             className={cn(
-              'flex items-start gap-1 rounded-[6px] text-[13px] text-(--color-ink)',
+              'group flex items-start gap-1 rounded-[6px] pl-1.5',
+              // The dish is what the meal is; what goes beside it is quieter.
+              entry.kind === 'quick'
+                ? 'text-[13px] text-(--color-ink-2)'
+                : 'text-[14px] font-medium text-(--color-ink)',
               // Grab, not pointer: this moves between slots.
               'cursor-grab active:cursor-grabbing',
-              'hover:bg-(--color-surface-hi)',
+              'hover:bg-(--color-surface)',
             )}
             draggable
             onDragStart={() => onEntryDragStart(entry.id)}
@@ -722,8 +774,11 @@ function SlotCell({
             ) : (
               <span className="min-w-0 break-words py-0.5">{entry.name}</span>
             )}
-            <span className="ml-auto">
-              <RemoveButton endpoint={`/api/plan/slots/${entry.id}`} name={entry.name} />
+            <span className="ml-auto flex shrink-0 items-center">
+              <Portion key={entry.servings} id={entry.id} name={entry.name} servings={entry.servings} />
+              <span className={QUIET}>
+                <RemoveButton endpoint={`/api/plan/slots/${entry.id}`} name={entry.name} compact />
+              </span>
             </span>
           </li>
         ))}

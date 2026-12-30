@@ -1,29 +1,29 @@
 import { cn } from '@/lib/utils'
-import { paletteSlot } from '@/lib/db/household-shared'
+import { memberTone } from '@/lib/member-color'
 
 /**
  * A person's colour dot with their first initial. Shared by the Settings
- * rows and the Plan page's lane chips so a person is the same colour in both
- * places -- which is the whole point of the colour.
- *
- * The colour comes from lane order, not from the member, so there is nothing
- * to keep in sync: reorder the household and the colours follow.
+ * rows and the Plan page so a person is the same colour in both places --
+ * which is the whole point of the colour.
  */
 export function MemberAvatar({
   name,
   sortOrder,
+  color = null,
   size = 'md',
   unassigned = false,
   className,
 }: {
   name: string
   sortOrder: number
+  /** The colour they chose. Null takes one from lane order. */
+  color?: string | null
   size?: 'sm' | 'md'
   /** The dashed "?" stand-in for slots that belong to nobody. */
   unassigned?: boolean
   className?: string
 }) {
-  const slot = paletteSlot(sortOrder) + 1
+  const tone = memberTone({ sortOrder, color })
   const dimensions = size === 'sm' ? 'h-[18px] w-[18px] text-[10px]' : 'h-[22px] w-[22px] text-[11px]'
 
   if (unassigned) {
@@ -50,14 +50,8 @@ export function MemberAvatar({
         dimensions,
         className,
       )}
-      // Inline rather than a class map: the palette is a cycle of N, and a
-      // Tailwind class per slot would have to be written out and kept in step
-      // with PALETTE_SLOTS.
-      style={{
-        backgroundColor: `var(--p${slot}-soft)`,
-        color: `var(--p${slot})`,
-        border: `1px solid var(--p${slot})`,
-      }}
+      // Inline: a colour can be anything, so there is no class for it.
+      style={{ backgroundColor: tone.fill, color: tone.ink, border: `1px solid ${tone.solid}` }}
     >
       {/* A name is trimmed and non-empty by the time it is stored, so there is
           always a first character to take. */}

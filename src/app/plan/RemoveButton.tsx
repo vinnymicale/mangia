@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { X } from 'lucide-react'
 import { button } from '@/components/ui'
+import { cn } from '@/lib/utils'
 
 /**
  * Not DeleteButton: that one demands a `redirectTo` and always navigates, and
@@ -13,9 +14,12 @@ import { button } from '@/components/ui'
 export default function RemoveButton({
   endpoint,
   name,
+  compact = false,
 }: {
   endpoint: string
   name: string
+  /** For a row with no height to spare. */
+  compact?: boolean
 }) {
   const router = useRouter()
   const [failed, setFailed] = useState(false)
@@ -34,7 +38,7 @@ export default function RemoveButton({
   return (
     <>
       <button
-        className={button({ variant: 'ghost', size: 'sm' })}
+        className={cn(button({ variant: 'ghost', size: 'sm' }), compact && 'px-1.5 py-1')}
         type="button"
         aria-label={`Remove ${name}`}
         disabled={pending}

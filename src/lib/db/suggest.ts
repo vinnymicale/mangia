@@ -3,8 +3,9 @@ import { getFlyerForWeek } from './flyer'
 import { listSales } from './flyerMatch'
 import { getNutritionData } from './nutrition'
 import { listMembers } from './household'
-import { getWeekTarget, listWeekRecipes, NOT_QUICK, titleKey } from './plan'
-import { balanceDays, placeWeek, replaceableItems } from './weekDays'
+import { listWeekRecipes, NOT_QUICK, titleKey } from './plan'
+import { balanceDays, openMeals, placeDishes, replaceableItems, waitingDishes } from './weekDays'
+import { applyPreplan } from './preplan'
 import { resolveConfig } from '@/lib/config'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import type { FlyerStatus } from '@/lib/flyer/pick'
@@ -12,8 +13,9 @@ import { computeRecipeNutrition } from '@/lib/nutrition/compute'
 import { pickNutrients } from '@/lib/nutrition/types'
 import { calendarDay, daysOfWeek, startOfWeek } from '@/lib/plan/dates'
 import { hasGoals, type GoalPerson } from '@/lib/plan/goals'
+import { fewestRecipes, splitRecipes, type MealCell } from '@/lib/plan/meals'
+import type { Preplan } from '@/lib/plan/preplan'
 import { MACRO_KEYS, NO_MACROS, pickMacros, type Macros } from '@/lib/plan/macros'
-import { placesFilled } from '@/lib/plan/servings'
 import { suggestRecipes, type HiddenRecipe, type SuggestInput, type SuggestRecipe, type Swap } from '@/lib/plan/suggest'
 
 /** More than anyone reads, and enough to survive skipping a few. */
@@ -198,7 +200,9 @@ async function loadShop(week: Date, now: Date) {
       id: row.id,
       title: row.title,
       tags,
-      ingredients: row.ingredients.map(({ ingredient }) => ingredient),
+      ingredients: row.ingredients.map(({ ingredient, quantity, unit }) => ({
+        id: ingredient.id, name: ingredient.name, category: ingredient.category, quantity, unit,
+      })),
       nutrition: totals,
       lastUsed:
         cooked && (!planned || cooked >= planned)
@@ -224,7 +228,7 @@ async function loadShop(week: Date, now: Date) {
     // Switched off, the ranking is what it is for a household without goals.
     people: config.plan.suggestByGoals ? people : [],
     pickedTimes: new Map(
-      picks.flatMap((pick) => (pick.recipeId === null ? [] : [[pick.recipeId, placesFilled(pick.times)]])),
+      picks.flatMap((pick) => (pick.recipeId === null ? [] : [[pick.recipeId, pick.nights]])),
     ),
   }
   return { input, library, nearby, flyer, open, picks, config, goalsSet: people.length > 0 }
@@ -268,11 +272,33 @@ const CHANCE = 20
 /** Fills last, when nothing else is left. */
 const LAST_RESORT = -1000
 
+export interface GenerateOptions {
+  /** What is decided already, put on its days before anything is chosen. */
+  preplan?: Preplan
+  /** The meals to have a recipe for. Every dinner, when nobody says. */
+  meals?: MealCell[]
+  /** How many different recipes. Fewer than there are meals makes leftovers. */
+  recipes?: number
+  random?: () => number
+}
+
+export interface Generated {
+  added: number
+  removed: number
+  /** Meals that now have a dish. */
+  meals: number
+  sides: number
+  /** Meals that were asked for and got none. */
+  open: number
+}
+
+const DINNERS: MealCell[] = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, meal: 'dinner' }))
+
 /**
- * Picks recipes for the places a week has left. `replace` first takes out the
- * picks nothing depends on yet: not on the shopping list, and not on a day
- * somebody chose. What the week then has goes on its empty meals, with quick
- * adds beside it where goals call for them.
+ * Picks recipes for the meals of a week that want one, with quick adds beside
+ * them where goals call for them. `replace` first takes out the picks nothing
+ * depends on yet: not on the shopping list, and not on a day somebody chose.
+ * Recipes already in the week and on no day are used before any new one.
  *
  * Uses the same ranking as the suggestions, plus some chance, and leaves
  * recipes from the weeks close by until last, so no two weeks come out alike.
@@ -281,47 +307,65 @@ export async function generateWeek(
   week: Date,
   now: Date,
   mode: 'fill' | 'replace',
-  random: () => number = Math.random,
-): Promise<{ added: number; removed: number; meals: number; sides: number }> {
+  { preplan, meals = DINNERS, recipes = meals.length, random = Math.random }: GenerateOptions = {},
+): Promise<Generated> {
   const weekStart = startOfWeek(week)
-  const [{ input, library, nearby, picks, config }, ownTarget, free] = await Promise.all([
+  if (preplan) await applyPreplan(weekStart, now, preplan)
+  const [{ input, library, nearby, picks }, free] = await Promise.all([
     loadShop(weekStart, now),
-    getWeekTarget(weekStart),
     replaceableItems(weekStart, now),
   ])
   const freeIds = new Set(mode === 'replace' ? free : [])
-  const kept = picks.filter((pick) => !freeIds.has(pick.itemId))
-  const keptIds = new Set(kept.flatMap((pick) => pick.recipeId ?? []))
-  const replaced = new Set(input.pickedIds)
-
-  const target = ownTarget ?? config.plan.recipesPerWeek
-  const filled = kept
-    .filter((pick) => pick.recipeId !== null || pick.kind === 'recipe')
-    .reduce((sum, pick) => sum + placesFilled(pick.times), 0)
-
-  const { suggestions } = suggestRecipes({
-    ...input,
-    pickedIds: keptIds,
-    limit: Math.max(0, target - filled),
-    asSet: true,
-    adjust: (id) => random() * CHANCE + (nearby.has(id) || replaced.has(id) ? LAST_RESORT : 0),
-  })
-  // Nothing to put in their place: better the old picks than an empty week.
-  if (suggestions.length === 0) return { added: 0, removed: 0, meals: 0, sides: 0 }
-
-  await db.$transaction([
-    db.planItem.deleteMany({ where: { id: { in: [...freeIds] } } }),
-    ...suggestions.map(({ id }) => {
-      const recipe = library.get(id)!
-      return db.planItem.create({
-        data: {
-          weekStart, name: recipe.title, kind: 'recipe', source: 'mangia',
-          recipeId: id, servings: recipe.servings,
-        },
-      })
-    }),
+  const [cells, waiting] = await Promise.all([
+    openMeals(weekStart, now, meals, freeIds),
+    waitingDishes(weekStart).then((dishes) => dishes.filter((dish) => !freeIds.has(dish.itemId))),
   ])
-  const { meals, dates } = await placeWeek(weekStart, now)
-  const sides = await balanceDays(mode === 'replace' ? daysOfWeek(weekStart) : dates, now)
-  return { added: suggestions.length, removed: freeIds.size, meals, sides }
+  const replaced = new Set(input.pickedIds)
+  const kept = new Set(picks.filter((pick) => !freeIds.has(pick.itemId)).flatMap((pick) => pick.recipeId ?? []))
+
+  // Breakfasts have recipes of their own, and nobody wants one of those for dinner.
+  const isBreakfast = (recipe: { tags: string[] }) => recipe.tags.includes('breakfast')
+  const wanted = splitRecipes(cells, Math.max(recipes, fewestRecipes(cells)))
+  const groups = [true, false].map((breakfast) => {
+    const open = cells.filter((cell) => (cell.meal === 'breakfast') === breakfast)
+    const have = waiting.filter((dish) => dish.breakfast === breakfast)
+    const { suggestions } = suggestRecipes({
+      ...input,
+      recipes: input.recipes.filter((recipe) => isBreakfast(recipe) === breakfast),
+      pickedIds: kept,
+      limit: Math.max(0, wanted[breakfast ? 'breakfast' : 'other'] - have.length),
+      asSet: true,
+      adjust: (id) => random() * CHANCE + (nearby.has(id) || replaced.has(id) ? LAST_RESORT : 0),
+    })
+    return { open, have, ids: suggestions.map(({ id }) => id) }
+  })
+  const added = groups.reduce((sum, { ids }) => sum + ids.length, 0)
+  // Nothing to put in their place: better the old picks than an empty week.
+  if (cells.length > 0 && added === 0 && freeIds.size > 0 && waiting.length === 0) {
+    const sides = await balanceDays(daysOfWeek(weekStart), now)
+    return { added: 0, removed: 0, meals: 0, sides, open: cells.length }
+  }
+
+  await db.planItem.deleteMany({ where: { id: { in: [...freeIds] } } })
+  let filled = 0
+  for (const { open, have, ids } of groups) {
+    const fresh = await db.$transaction(
+      ids.map((id) => {
+        const recipe = library.get(id)!
+        return db.planItem.create({
+          data: {
+            weekStart, name: recipe.title, kind: 'recipe', source: 'mangia',
+            recipeId: id, servings: recipe.servings,
+          },
+        })
+      }),
+    )
+    filled += await placeDishes(
+      weekStart,
+      [...have, ...fresh.map((item) => ({ itemId: item.id, servings: item.servings, scales: true }))],
+      open,
+    )
+  }
+  const sides = await balanceDays(daysOfWeek(weekStart), now)
+  return { added, removed: freeIds.size, meals: filled, sides, open: cells.length - filled }
 }

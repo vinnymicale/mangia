@@ -20,7 +20,7 @@ export type PoolRowStatus =
 
 export interface PoolRowState {
   status: PoolRowStatus
-  /** Servings still unplanned. Zero when fully or over-planned. */
+  /** Servings still unplanned, part servings included. Zero when fully or over-planned. */
   left: number
   /** Slots beyond the serving count. Zero unless over-planned. */
   over: number
@@ -33,8 +33,8 @@ export interface PoolRowState {
 }
 
 /**
- * `servings` is this week's count for the item and `used` the number of slots
- * it fills. Both are taken as given: a negative or fractional count is the
+ * `servings` is this week's count for the item and `used` the servings on its
+ * days, which can be part servings. Both are taken as given: a negative or fractional count is the
  * database's problem, not this function's, so only the null case branches.
  */
 export function poolRowState(item: {
@@ -70,7 +70,7 @@ export function poolRowState(item: {
   const pips =
     drawn > MAX_PIPS
       ? { filled: 0, empty: 0 }
-      : { filled: Math.min(used, drawn), empty: Math.max(0, total - used) }
+      : { filled: Math.ceil(used), empty: Math.max(0, Math.floor(total - used)) }
 
   return { status, left, over, text, pips, dimmed: status === 'planned' }
 }

@@ -26,4 +26,6 @@ export interface Member {
   slotCount: number
   /** What they aim for in a day. Null for any they have not set. */
   goals: Macros
+  /** Their own color as "#rrggbb". Null takes one from their place in the order. */
+  color: string | null
 }

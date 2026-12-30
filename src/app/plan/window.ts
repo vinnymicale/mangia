@@ -5,7 +5,7 @@ export interface PlanWindow {
   weeks: number
 }
 
-export const MEALS = ['breakfast', 'lunch', 'dinner'] as const
+export const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'] as const
 
 export type Meal = (typeof MEALS)[number]
 

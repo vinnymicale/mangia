@@ -3,7 +3,7 @@ import { PageTitle, card } from '@/components/ui'
 import { listPlanWeeks } from '@/lib/db/plan'
 import { listMembers } from '@/lib/db/household'
 import { listQuickAdds } from '@/lib/db/quickAdds'
-import { startOfWeek, weekLabel, weekStartsBetween } from '@/lib/plan/dates'
+import { calendarDay, startOfWeek, weekLabel, weekStartsBetween } from '@/lib/plan/dates'
 import { parsePlanWindow, planHref } from './window'
 import { DeleteButton } from '@/components/DeleteButton'
 import WindowForm from './WindowForm'
@@ -112,7 +112,8 @@ export default async function PlanPage({
                 window={window}
                 members={members}
                 quickAdds={quickAdds}
-                importBox={<ImportBox weekStart={isoDate(week.weekStart)} />}
+                today={isoDate(calendarDay(today))}
+                importBox={<ImportBox key="import" weekStart={isoDate(week.weekStart)} />}
               />
             </div>
           </section>

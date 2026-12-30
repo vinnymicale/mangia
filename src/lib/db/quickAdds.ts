@@ -1,6 +1,7 @@
 import { db } from './client'
 import { MEALS, type Meal } from '@/app/plan/window'
 import { startOfWeek } from '@/lib/plan/dates'
+import { SNACK_IDEAS } from '@/lib/plan/snacks'
 import { pickMacros, type Macros } from '@/lib/plan/macros'
 
 export interface QuickAdd extends Macros {
@@ -8,18 +9,21 @@ export interface QuickAdd extends Macros {
   name: string
   /** Always in the house, so never on the shopping list. */
   staple: boolean
+  /** What to buy for it, comma separated. Null is its own name. */
+  buy: string | null
   /** Meals the week generator may add it to, to reach someone's goals. */
   autoMeals: Meal[]
 }
 
-type Input = Macros & { name: string; staple?: boolean; autoMeals?: Meal[] }
+type Input = Macros & { name: string; staple?: boolean; buy?: string | null; autoMeals?: Meal[] }
 
-type Row = Macros & { id: string; name: string; staple: boolean; autoMeals: string }
+type Row = Macros & { id: string; name: string; staple: boolean; buy: string | null; autoMeals: string }
 
 const toQuickAdd = (row: Row): QuickAdd => ({
   id: row.id,
   name: row.name,
   staple: row.staple,
+  buy: row.buy,
   autoMeals: MEALS.filter((meal) => row.autoMeals.split(',').includes(meal)),
   ...pickMacros(row),
 })
@@ -39,6 +43,18 @@ export async function listQuickAdds(): Promise<QuickAdd[]> {
 
 export async function createQuickAdd(input: Input): Promise<QuickAdd> {
   return toQuickAdd(await db.quickAdd.create({ data: toData(input) }))
+}
+
+/** Adds the snack ideas not there yet, by name, and returns how many that was. */
+export async function addSnackIdeas(): Promise<number> {
+  const have = new Set(
+    (await db.quickAdd.findMany({ where: { archivedAt: null }, select: { name: true } })).map((row) =>
+      row.name.trim().toLowerCase(),
+    ),
+  )
+  const fresh = SNACK_IDEAS.filter((idea) => !have.has(idea.name.toLowerCase()))
+  await db.quickAdd.createMany({ data: fresh.map((idea) => ({ ...idea, autoMeals: 'snack' })) })
+  return fresh.length
 }
 
 /** Null when it is gone. Days it is already planned on follow the change. */

@@ -254,12 +254,14 @@ lifts the limit.
 - **Plan** — the weeks ahead: drop recipes and meals onto days. A recipe's name
   opens it for the servings planned.
   **Past weeks** finds an earlier week by recipe, name or favorite and copies its
-  recipes, with or without the days they were on. Under each person's day is an
-  estimate of its calories, macros and fiber, counting each meal as one serving and
-  naming anything it could not count. For someone with daily goals in **Settings**,
-  it is shown against them. **Quick adds** are things without a recipe,
-  like a protein shake or a cup of rice, searched for beside every week. Each can
-  be marked as a staple, and says which meals a generated week may add it to.
+  recipes, with or without the days they were on. Each day is its own card, with a
+  column per person and a row for breakfast, lunch, dinner and snacks. The last row
+  estimates each person's calories, macros and fiber, naming anything it could not
+  count, against their daily goals in **Settings** if they have any. A meal can be
+  more or less than one serving, and the recipe is made bigger when it needs to be.
+  **Quick adds** are things without a recipe, like a protein shake or a snack,
+  searched for beside every week. Each says which meals a generated week may add
+  it to.
 - **List** — the one shopping list, kept going from week to week. Type things
   in, use **Add to list** on any recipe or its card, or fill it from a week's
   plan. Ingredients merge across recipes, and staples are left off. Checked
@@ -267,16 +269,17 @@ lifts the limit.
   to make a recipe more than once. **Send to Plan** puts the list's recipes in
   a week you choose, ready to drag onto days. Drag a line by its handle to reorder it, or
   into another aisle, which is remembered. Show it as added or by aisle, and
-  **Export** prints it in that order.
+  **Export** asks whether any snacks are missing, then prints it in that order with
+  the snacks in a section of their own.
   **Plan this week's shop** loads the Market Basket flyer, lets you pick from
   recipes that use what is on sale and fit your goals, or chooses the whole week
   for you, and puts them on the list with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
 - **Diary** — every cook across all recipes: what was made lately, what gets
   made most, and what has been quietly forgotten.
-- **Settings** — the LLM, the FoodData Central key, recipes per week and diet,
-  each person's daily goals,
-  and backups. Its other tabs are **Staples & tags**, for what you always have on
-  hand and for renaming and merging tags, and **Ingredients**, the nutrition
+- **Settings** — the LLM, the FoodData Central key, diet,
+  each person's daily goals and color,
+  and backups. Its other tabs are **Staples & tags**, for the seasonings, foods and
+  quick adds you always have on hand and for renaming and merging tags, and **Ingredients**, the nutrition
   values described above.
 
 ### Backups
@@ -303,7 +306,7 @@ Each setting can also come from the environment. A value saved in the UI wins;
 | Provider, API key, model, base URL | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` |
 | Service account key, folder id, interval | `GOOGLE_DRIVE_CREDENTIALS`, `GOOGLE_DRIVE_FOLDER_ID`, `GOOGLE_DRIVE_BACKUP_INTERVAL_HOURS` |
 | USDA API key | `USDA_API_KEY` |
-| Recipes per week; required tags, foods to avoid, preferences | — |
+| Required tags, foods to avoid, preferences | — |
 
 ### LLM providers
 

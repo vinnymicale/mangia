@@ -1,7 +1,8 @@
 import { BackLink } from '@/components/ui'
 import { PrintButton } from '@/components/PrintButton'
 import { groupByAisle, inAisleOrder, toListView } from '@/lib/list-shared'
-import { formatQuantity } from '@/lib/utils'
+import type { ShoppingItemView } from '@/components/ShoppingListView'
+import { cn, formatQuantity } from '@/lib/utils'
 import { getListLines } from '../lines'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +20,10 @@ export default async function PrintListPage({
   // Nobody needs paper to tell them about what is already bought.
   const left = lines.filter((line) => !line.checked)
   const bought = lines.length - left.length
-  const groups = view === 'aisle' ? groupByAisle(inAisleOrder(left)) : [[null, left] as const]
+  const food = left.filter((line) => !line.snack)
+  const snacks = left.filter((line) => line.snack)
+  const groups: (readonly [string | null, typeof left])[] =
+    view === 'aisle' ? groupByAisle(inAisleOrder(food)) : food.length > 0 ? [[null, food]] : []
 
   return (
     <div className="print-card">
@@ -50,38 +54,69 @@ export default async function PrintListPage({
              week's shop onto a second sheet. */
           <div className="mt-6 columns-2 gap-8 max-sm:columns-1 print:columns-2">
             {groups.map(([aisle, rows]) => (
-              <section key={aisle ?? 'all'} className="mb-5">
-                {aisle !== null && (
-                  <h2 className="eyebrow mb-1.5 break-after-avoid border-b border-(--color-border) pb-1">{aisle}</h2>
-                )}
-                <ul>
-                  {rows.map((row) => (
-                    <li
-                      key={row.id}
-                      className="flex break-inside-avoid gap-2.5 py-1 text-[14px] leading-[1.4] print:text-[11.5pt]"
-                    >
-                      <span aria-hidden className="mt-[3px] size-3.5 shrink-0 border-[1.5px] border-(--color-ink)" />
-                      <span>
-                        {row.quantity !== null || row.unit !== null ? (
-                          <span className="tnum font-semibold">
-                            {[formatQuantity(row.quantity), row.unit].filter(Boolean).join(' ')}{' '}
-                          </span>
-                        ) : null}
-                        {row.name}
-                        {row.sale && (
-                          <span className="block text-[11.5px] text-(--color-ink-2) print:text-[9pt]">
-                            Sale: {row.sale.note}
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              <Section key={aisle ?? 'all'} title={aisle}>
+                <Lines rows={rows} />
+              </Section>
             ))}
+            <Section title="Snacks">
+              {snacks.length > 0 ? (
+                <Lines rows={snacks} />
+              ) : (
+                /* Room to write some in. */
+                <div aria-hidden>
+                  {[0, 1, 2].map((blank) => (
+                    <p key={blank} className="flex items-end gap-2.5 py-1">
+                      <span className={BOX} />
+                      <span className="h-6 flex-1 border-b border-(--color-border-hi)" />
+                    </p>
+                  ))}
+                </div>
+              )}
+            </Section>
           </div>
         )}
       </article>
     </div>
+  )
+}
+
+const BOX = 'size-3.5 shrink-0 border-[1.5px] border-(--color-ink)'
+
+function Section({ title, children }: { title: string | null; children: React.ReactNode }) {
+  return (
+    <section className="mb-5">
+      {title !== null && (
+        <h2 className="eyebrow mb-1.5 break-after-avoid border-b border-(--color-border) pb-1">{title}</h2>
+      )}
+      {children}
+    </section>
+  )
+}
+
+function Lines({ rows }: { rows: ShoppingItemView[] }) {
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li
+          key={row.id}
+          className="flex break-inside-avoid gap-2.5 py-1 text-[14px] leading-[1.4] print:text-[11.5pt]"
+        >
+          <span aria-hidden className={cn(BOX, 'mt-[3px]')} />
+          <span>
+            {row.quantity !== null || row.unit !== null ? (
+              <span className="tnum font-semibold">
+                {[formatQuantity(row.quantity), row.unit].filter(Boolean).join(' ')}{' '}
+              </span>
+            ) : null}
+            {row.name}
+            {row.sale && (
+              <span className="block text-[11.5px] text-(--color-ink-2) print:text-[9pt]">
+                Sale: {row.sale.note}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }

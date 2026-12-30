@@ -6,6 +6,8 @@ const WEEK = '2031-03-03'
 const LEFTOVERS_WEEK = '2031-03-10'
 
 test('sets goals, generates a week, and trades one pick for leftovers', async ({ page, request }) => {
+  // Many pages, each compiled the first time it is opened.
+  test.slow()
   const stamp = Date.now()
   const person = `Goals ${stamp}`
   const { id: memberId } = await (
@@ -33,7 +35,6 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
     await household.getByRole('button', { name: 'Save goals' }).click()
     await expect(household.getByText('Daily goals: 2,400 kcal · 180 g protein')).toBeVisible()
 
-    await request.put(`/api/plan/weeks/${WEEK}/target`, { data: { recipes: 4 } })
     await page.goto(`/list/shop?week=${WEEK}`)
     const week = page.getByRole('complementary', { name: 'Your week' })
     const goals = page.getByRole('switch', { name: 'Match macro goals' })
@@ -46,21 +47,58 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
     await goals.click()
     await expect(goals).toBeChecked()
     await expect(goals).toBeEnabled()
+    const stampShake = `Morning shake ${stamp}`
+    const morning = await request.post('/api/plan/quick-adds', {
+      data: { name: stampShake, kcal: 200, protein: 40, carbs: 5, fat: 2, fiber: 1, autoMeals: ['breakfast'] },
+    })
+    await page.reload()
     await page.getByRole('button', { name: 'Generate the week' }).click()
-    await expect(week.getByRole('status')).toHaveText('4 of 4 picked')
-    await expect(week.getByRole('listitem')).toHaveCount(4)
+    // First, what is planned already: a shake on all days but Monday, and a night out.
+    const dialog = page.getByRole('dialog', { name: 'Plan the week' })
+    const box = dialog.getByRole('searchbox', { name: 'Add something planned' })
+    await box.fill(stampShake)
+    await dialog.getByRole('list', { name: 'Found' }).getByRole('button', { name: stampShake }).click()
+    const shake = dialog.getByRole('listitem', { name: stampShake })
+    await expect(shake.getByRole('button', { name: `${person}, every day` })).toHaveAttribute('aria-pressed', 'true')
+    await shake.getByRole('button', { name: `${person}, Monday` }).click()
+    await box.fill('Dinner out')
+    await dialog.getByRole('button', { name: 'Add as typed' }).click()
+    await expect(dialog.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled()
+    await dialog
+      .getByRole('listitem', { name: 'Dinner out' })
+      .getByRole('button', { name: `${person}, Friday` })
+      .click()
+    // Then the meals to cook for. The night out is taken; the other dinners are ticked.
+    const cell = (name: string) => dialog.getByRole('button', { name, exact: true })
+    await expect(cell('Dinner, Friday, planned: Dinner out')).toBeDisabled()
+    if ((await cell('Dinner, every day').getAttribute('aria-pressed')) === 'false') await cell('Dinner, every day').click()
+    await expect(dialog.getByText('6 meals to generate.')).toBeVisible()
+    await cell('Dinner, Saturday').click()
+    await cell('Dinner, Sunday').click()
+    await cell('Lunch, Tuesday').click()
+    await expect(dialog.getByText('5 meals to generate.')).toBeVisible()
+    await expect(dialog.getByText('A new one for every meal.')).toBeVisible()
+    await cell('One fewer recipe').click()
+    await expect(dialog.getByText('1 meal will be leftovers.')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Generate', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(week.getByRole('status')).toHaveText('4 recipes picked')
+    await expect(week.getByRole('button', { name: /^Swap .* in your week$/ })).toHaveCount(4)
     // They go straight onto days.
-    await expect(page.getByText(/^Planned \d+ meals/)).toBeVisible()
+    await expect(page.getByText(/^Planned 5 meals/)).toBeVisible()
     await page.getByRole('link', { name: 'See the days' }).click()
     await expect(page).toHaveURL(new RegExp(`/plan\\?from=${WEEK}`))
     const monday = page.locator(`[data-date="${WEEK}"]`)
     await expect(monday.getByRole('button', { name: /^Remove / }).first()).toBeVisible()
+    await expect(monday).not.toContainText(stampShake)
+    await expect(page.locator('[data-date="2031-03-04"]')).toContainText(stampShake)
+    await expect(page.locator('[data-date="2031-03-07"]')).toContainText('Dinner out')
     await page.goto(`/list/shop?week=${WEEK}`)
 
     // One for another recipe.
     await week.getByRole('button', { name: /^Swap .* in your week$/ }).first().click()
     await page.getByRole('dialog').getByRole('button', { name: /^Swap in/ }).first().click()
-    await expect(week.getByRole('status')).toHaveText('4 of 4 picked')
+    await expect(week.getByRole('status')).toHaveText('4 recipes picked')
 
     // One for more of another: a recipe fewer, and as many places filled. Its own
     // week, since what gets generated can include recipes without servings.
@@ -70,13 +108,13 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
       })
     }
     await page.goto(`/list/shop?week=${LEFTOVERS_WEEK}`)
-    await expect(week.getByRole('status')).toHaveText('2 of 8 picked')
+    await expect(week.getByRole('status')).toHaveText('2 recipes picked')
     await week.getByRole('button', { name: `Swap ${dishes[0].title} in your week` }).click()
     await page.getByRole('dialog').getByRole('button', { name: `Make more ${dishes[1].title}` }).click()
     await expect(week.getByText('Cook once, eat twice')).toBeVisible()
-    await expect(week.getByRole('status')).toHaveText('2 of 8 picked')
+    await expect(week.getByRole('status')).toHaveText('1 recipe picked')
     await week.getByRole('button', { name: `Make ${dishes[1].title} once` }).click()
-    await expect(week.getByRole('status')).toHaveText('1 of 8 picked')
+    await expect(week.getByRole('status')).toHaveText('1 recipe picked')
 
     // The Plan page compares a day with the goals.
     const quick = await (
@@ -94,6 +132,7 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
     await expect(day).toContainText('Protein 171 / 180 g')
     await expect(day).toContainText('on target')
     await request.delete(`/api/plan/quick-adds/${quick.id}`)
+    await request.delete(`/api/plan/quick-adds/${(await morning.json()).id}`)
   } finally {
     await request.delete(`/api/household/${memberId}`)
   }

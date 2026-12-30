@@ -22,6 +22,8 @@ const patchSchema = z
     move: z.enum(['up', 'down']).optional(),
     toIndex: z.number().int().min(0).optional(),
     goals: goalsSchema.optional(),
+    // Null goes back to the color their place gives them.
+    color: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().optional(),
   })
   .refine(
     (body) => Object.values(body).some((value) => value !== undefined),
@@ -45,12 +47,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'That is not a usable change.' }, { status: 400 })
   }
 
-  const { name, move, toIndex, goals } = parsed.data
+  const { name, move, toIndex, goals, color } = parsed.data
   try {
     if (move !== undefined) await moveMember(id, move)
     if (toIndex !== undefined) await reorderMembers(id, toIndex)
     if (goals !== undefined) await setMemberGoals(id, goals)
-    if (name !== undefined) await updateMember(id, { name })
+    if (name !== undefined || color !== undefined) await updateMember(id, { name, color })
   } catch {
     return NextResponse.json({ error: 'That person is no longer here.' }, { status: 404 })
   }

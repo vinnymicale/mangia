@@ -337,19 +337,19 @@ describe('settings in a backup', () => {
   it('carries planning settings and never a secret, and fills gaps only', async () => {
     const { applySettings, resolveConfig } = await import('@/lib/config')
     const { exportAll, importRecipeDocument } = await import('./transfer')
-    await applySettings({ 'llm.apiKey': 'sk-very-secret', 'diet.required': 'dairy-free', 'plan.recipesPerWeek': '6' })
+    await applySettings({ 'llm.apiKey': 'sk-very-secret', 'diet.required': 'dairy-free', 'plan.suggestByGoals': 'off' })
 
     const doc = JSON.parse(JSON.stringify(await exportAll()))
-    expect(doc.settings).toEqual({ 'diet.required': 'dairy-free', 'plan.recipesPerWeek': '6' })
+    expect(doc.settings).toEqual({ 'diet.required': 'dairy-free', 'plan.suggestByGoals': 'off' })
     expect(JSON.stringify(doc)).not.toContain('sk-very-secret')
 
-    await applySettings({ 'diet.required': null, 'plan.recipesPerWeek': '4' })
+    await applySettings({ 'diet.required': null, 'plan.suggestByGoals': 'on' })
     await importRecipeDocument({
-      ...doc, recipes: [], settings: { ...doc.settings, 'diet.prefer': 'nonsense', 'llm.apiKey': 'planted' },
+      ...doc, recipes: [], settings: { ...doc.settings, 'diet.prefer': 'nonsense', 'llm.apiKey': 'planted', 'plan.recipesPerWeek': '6' },
     })
     const config = await resolveConfig()
     expect(config.diet).toEqual({ required: ['dairy-free'], avoid: [], prefer: [] })
-    expect(config.plan.recipesPerWeek).toBe(4)
+    expect(config.plan.suggestByGoals).toBe(true)
     expect(config.llm.apiKey).toBe('sk-very-secret')
   })
 })

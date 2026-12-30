@@ -53,12 +53,8 @@ test('plans a week from the flyer and fills the list', async ({ page, request })
   await expect(page).toHaveURL(new RegExp(`/list/shop\\?week=${monday(1)}`))
   await page.goto(`/list/shop?week=${week}`)
 
-  // Choose a count. It starts at the default, and is remembered for this week.
   const status = page.getByRole('complementary', { name: 'Your week' }).getByRole('status')
-  await expect(status).toHaveText('0 of 8 picked')
-  await page.getByRole('button', { name: 'One fewer recipe' }).click()
-  await page.getByRole('button', { name: 'One fewer recipe' }).click()
-  await expect(status).toHaveText('0 of 6 picked')
+  await expect(status).toHaveText('0 recipes picked')
 
   // Load the flyer. The download is refused here, so it is pasted.
   await page.getByRole('button', { name: 'Load this week’s flyer' }).click()
@@ -73,7 +69,7 @@ test('plans a week from the flyer and fills the list', async ({ page, request })
     .filter({ has: page.getByRole('heading', { name: `Pork supper ${id}` }) })
   await expect(suggestion).toContainText('Pork tenderloin $2.69/lb, 18% off')
   await suggestion.getByRole('button', { name: `Add Pork supper ${id}` }).click()
-  await expect(status).toHaveText('1 of 6 picked')
+  await expect(status).toHaveText('1 recipe picked')
   await expect(suggestion).toHaveCount(0)
 
   // Something that was not suggested, found by what is in it.
@@ -82,14 +78,14 @@ test('plans a week from the flyer and fills the list', async ({ page, request })
     .getByRole('region', { name: 'All recipes' })
     .getByRole('button', { name: `Add Plain supper ${id}` })
     .click()
-  await expect(status).toHaveText('2 of 6 picked')
+  await expect(status).toHaveText('2 recipes picked')
 
   // Same record as the Plan board.
   await page.goto(`/plan?from=${week}&weeks=1`)
   await expect(page.getByText(`Pork supper ${id}`).first()).toBeVisible()
 
   await page.goto(`/list/shop?week=${week}`)
-  await expect(status).toHaveText('2 of 6 picked')
+  await expect(status).toHaveText('2 recipes picked')
   await page.getByRole('button', { name: 'Add to shopping list' }).last().click()
   await expect(page).toHaveURL(/\/list$/)
   const items = page.getByRole('list', { name: 'Items' })
@@ -106,13 +102,13 @@ test('works on a phone, with the tally always in view', async ({ page, request }
   await page.getByLabel('Search all recipes').fill(`leek ${id}`)
   await page.getByRole('region', { name: 'All recipes' }).getByRole('button', { name: `Add Phone supper ${id}` }).click()
   const week = page.getByRole('complementary', { name: 'Your week' })
-  await expect(week.getByRole('status')).toHaveText('1 of 8 picked')
+  await expect(week.getByRole('status')).toHaveText('1 recipe picked')
 
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect(week.getByRole('status')).toBeInViewport()
   await week.getByRole('button', { name: 'Show picks' }).click()
   await week.getByRole('button', { name: `Remove Phone supper ${id}` }).click()
-  await expect(week.getByRole('status')).toHaveText('0 of 8 picked')
+  await expect(week.getByRole('status')).toHaveText('0 recipes picked')
 })
 
 test('adds to a half-shopped list without touching what was bought', async ({ page, request }) => {
@@ -135,9 +131,9 @@ test('adds to a half-shopped list without touching what was bought', async ({ pa
   const status = page.getByRole('complementary', { name: 'Your week' }).getByRole('status')
   await page.goto(`/list/shop?week=${week}`)
   await pick(`First ${id}`)
-  await expect(status).toHaveText('1 of 8 picked')
+  await expect(status).toHaveText('1 recipe picked')
   await pick(`Second ${id}`)
-  await expect(status).toHaveText('2 of 8 picked')
+  await expect(status).toHaveText('2 recipes picked')
   await page.getByRole('button', { name: 'Add to shopping list' }).last().click()
   await expect(page).toHaveURL(/\/list$/)
 
@@ -168,7 +164,7 @@ test('adds to a half-shopped list without touching what was bought', async ({ pa
 
   await page.goto(`/list/shop?week=${week}`)
   await pick(`Third ${id}`)
-  await expect(status).toHaveText('3 of 8 picked')
+  await expect(status).toHaveText('3 recipes picked')
   await page.getByRole('button', { name: 'Add 1 more to list' }).last().click()
   await expect(page).toHaveURL(/\/list$/)
 
@@ -220,6 +216,6 @@ test('swaps a suggestion for another recipe using the same sale', async ({ page,
 
   // Adding it does not bring the old one back.
   await cards.nth(place).getByRole('button', { name: `Add ${next}` }).click()
-  await expect(page.getByRole('complementary', { name: 'Your week' }).getByRole('status')).toHaveText('1 of 8 picked')
+  await expect(page.getByRole('complementary', { name: 'Your week' }).getByRole('status')).toHaveText('1 recipe picked')
   await expect(suggested.getByRole('heading', { name: old, exact: true })).toHaveCount(0)
 })

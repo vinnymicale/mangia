@@ -89,7 +89,8 @@ test('groups by aisle, and exports whichever order is showing', async ({ page })
   await saved
 
   // As added is what it opens on, and what it prints.
-  await page.getByRole('link', { name: 'Export' }).click()
+  await page.getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('link', { name: 'Export without snacks' }).click()
   await expect(page).toHaveURL(/\/list\/print$/)
   const printed = page.getByRole('article').getByRole('listitem')
   await expect(printed).toHaveText(['Paper towels', 'Oat milk', 'Red apples', 'Whole milk'])
@@ -101,9 +102,10 @@ test('groups by aisle, and exports whichever order is showing', async ({ page })
   await expect(page.getByRole('button', { name: 'By aisle' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('region', { name: 'Dairy & Eggs' }).getByRole('listitem')).toHaveText(['Oat milk', 'Whole milk'])
 
-  await page.getByRole('link', { name: 'Export' }).click()
+  await page.getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('link', { name: 'Export without snacks' }).click()
   await expect(page).toHaveURL(/view=aisle/)
-  await expect(page.getByRole('article').getByRole('heading', { level: 2 })).toHaveText(['Produce', 'Dairy & Eggs', 'Household'])
+  await expect(page.getByRole('article').getByRole('heading', { level: 2 })).toHaveText(['Produce', 'Dairy & Eggs', 'Household', 'Snacks'])
   await expect(printed).toHaveText(['Red apples', 'Oat milk', 'Whole milk', 'Paper towels'])
 
   // On paper there is only the list.
@@ -363,4 +365,28 @@ test('sends the list’s recipes to a week on Plan, to be put on a day', async (
     await page.setViewportSize({ width: 390, height: 900 })
     await page.screenshot({ path: `${process.env.SHOT}/send-phone.png` })
   }
+})
+
+test('asks about snacks before exporting, and prints them in a section of their own', async ({ page, request }) => {
+  const name = `Nuts ${Date.now()}`
+  const response = await request.post('/api/plan/quick-adds', {
+    data: { name, kcal: 180, protein: 5, carbs: 4, fat: 17, fiber: 2, autoMeals: ['snack'], buy: 'walnuts' },
+  })
+  expect(response.status()).toBe(201)
+  await page.goto('/list')
+  await add(page, 'Red apples')
+  await page.getByRole('button', { name: 'Export' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Any snacks to add?' })
+  await expect(dialog.getByText('There are none on the list yet.')).toBeVisible()
+  const box = dialog.getByRole('searchbox', { name: 'Find or type a snack' })
+  await box.fill(name)
+  await dialog.getByRole('button', { name: `Add ${name}` }).click()
+  await expect(dialog.getByText('On the list: walnuts.')).toBeVisible()
+  await box.fill('Beef jerky')
+  await dialog.getByRole('button', { name: 'Add as typed' }).click()
+  await expect(dialog.getByText('On the list: walnuts, Beef jerky.')).toBeVisible()
+  await dialog.getByRole('link', { name: 'Continue to export' }).click()
+  const snacks = page.getByRole('article').locator('section').filter({ hasText: 'Snacks' })
+  await expect(snacks.getByRole('listitem')).toHaveText(['1 serving walnuts', 'Beef jerky'])
+  await expect(page.getByRole('article').getByRole('listitem').first()).toHaveText('Red apples')
 })

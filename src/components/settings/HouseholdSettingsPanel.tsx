@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, GripVertical, Users } from 'lucide-react'
 import { button, card, field } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { Outcome } from './SettingsParts'
-import { MemberAvatar } from '@/components/MemberAvatar'
+import MemberColor from './MemberColor'
 import type { Member } from '@/lib/db/household-shared'
 import MemberGoals from './MemberGoals'
 
@@ -161,7 +161,7 @@ export function HouseholdSettingsPanel({ initial }: { initial: Member[] }) {
         <p className="text-[13px] text-(--color-ink-2)">
           Everyone you plan meals for. The Plan page gives each person their own lane in every
           meal, so a week can feed people differently. With daily goals set, recipes are suggested to
-          fit them and the Plan page shows how close each day comes.
+          fit them and the Plan page shows how close each day comes. Tap a circle to change its color.
         </p>
       </div>
 
@@ -237,7 +237,21 @@ export function HouseholdSettingsPanel({ initial }: { initial: Member[] }) {
                   aria-hidden
                   className="shrink-0 cursor-grab text-(--color-ink-2)"
                 />
-                <MemberAvatar name={member.name} sortOrder={member.sortOrder} />
+                <MemberColor
+                  member={member}
+                  busy={busy}
+                  onSave={(color) =>
+                    void send(
+                      `/api/household/${member.id}`,
+                      {
+                        method: 'PATCH',
+                        headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({ color }),
+                      },
+                      'That color could not be saved.',
+                    )
+                  }
+                />
                 <input
                   className={cn(field, 'min-w-0 flex-1 py-1.5')}
                   defaultValue={member.name}

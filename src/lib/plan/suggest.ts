@@ -1,6 +1,7 @@
 import type { DietConfig } from '@/lib/config'
 import { averageFit, goalFit, type GoalPerson } from './goals'
 import { NO_MACROS, pickMacros, type Macros } from './macros'
+import { leftOver, type Amount } from './packages'
 
 /**
  * Ranks the library for one week's shop. Pure: everything it weighs is passed
@@ -25,6 +26,11 @@ export const WEIGHTS = {
   ],
   /** Taken off for each dish already picked with the same protein. */
   repeatProtein: -12,
+  /**
+   * For finishing a package the week's other recipes open: this much for a whole
+   * one, and less for part of one. Fresh things only, as the rest keeps.
+   */
+  usesUp: { points: 30, cap: 45 },
   /** A perfect fit for everyone's goals. More than any sale, so goals lead. */
   goalFit: 60,
   /**
@@ -48,7 +54,7 @@ export interface SuggestRecipe {
   title: string
   tags: string[]
   /** In recipe order: the first meat is the main one. */
-  ingredients: { id: string; name: string; category: string | null }[]
+  ingredients: ({ id: string; name: string; category: string | null } & Partial<Amount>)[]
   /** Per serving. Null when it is not known per serving. */
   nutrition: Partial<Macros & { sugar: number | null }> | null
   lastUsed: { on: Date; how: 'cooked' | 'planned' } | null
@@ -280,12 +286,50 @@ function scoreRecipe(recipe: SuggestRecipe, input: SuggestInput): Scored {
   }
 
   // True of most of a new library, so it is only worth saying when nothing else is.
-  if (reasons.length === 0) reasons.push('Not cooked yet')
+  if (reasons.length === 0) reasons.push(NOTHING_TO_SAY)
 
   return {
     recipe, protein: main ? proteinFamily(main.name) : null, score, reasons, onSale: [...products.values()],
   }
 }
+
+/** What the week's recipes ask for so far, by ingredient. */
+type Bought = Map<string, { name: string; amounts: Amount[]; by: string }>
+
+function buy(bought: Bought, recipe: SuggestRecipe, times: number, stapleIds: Set<string>) {
+  for (const { id, name, quantity = null, unit = null } of recipe.ingredients) {
+    if (stapleIds.has(id)) continue
+    const entry = bought.get(id) ?? { name, amounts: [], by: recipe.title }
+    entry.amounts.push({ quantity: quantity === null ? null : quantity * times, unit })
+    bought.set(id, entry)
+  }
+}
+
+/** Points for what a recipe would finish that would otherwise be left over. */
+function usesUp(recipe: SuggestRecipe, bought: Bought): { points: number; reasons: string[] } {
+  const found = [...new Set(recipe.ingredients.map((ingredient) => ingredient.id))]
+    .flatMap((id) => {
+      const entry = bought.get(id)
+      const left = entry && leftOver(entry.name, entry.amounts)
+      if (!entry || !left) return []
+      const more = recipe.ingredients
+        .filter((ingredient) => ingredient.id === id)
+        .map(({ quantity = null, unit = null }) => ({ quantity, unit }))
+      const saved = left - (leftOver(entry.name, [...entry.amounts, ...more]) ?? 0)
+      return saved > 0 ? [{ ...entry, saved }] : []
+    })
+    .sort((a, b) => b.saved - a.saved)
+  return {
+    points: Math.min(
+      WEIGHTS.usesUp.cap,
+      found.reduce((sum, { saved }) => sum + saved * WEIGHTS.usesUp.points, 0),
+    ),
+    // Two is enough to make the point.
+    reasons: found.slice(0, 2).map(({ name, by }) => `Uses up the ${name} from ${by}`),
+  }
+}
+
+const NOTHING_TO_SAY = 'Not cooked yet'
 
 const lastUsedTime = (recipe: SuggestRecipe) => recipe.lastUsed?.on.getTime() ?? -Infinity
 
@@ -325,6 +369,7 @@ export function suggestRecipes(input: SuggestInput): {
   const people = input.people ?? []
   // One serving of each thing already chosen, which the next should balance.
   const basket: Macros[] = []
+  const bought: Bought = new Map()
   const goalPoints = ({ recipe }: Scored) => {
     const serving = people.length === 0 ? null : servingOf(recipe)
     return serving === null ? 0 : (averageFit(serving, people, basket) ?? 0) * WEIGHTS.goalFit
@@ -338,6 +383,7 @@ export function suggestRecipes(input: SuggestInput): {
       take(scored.protein)
       const serving = servingOf(recipe)
       const times = input.pickedTimes?.get(recipe.id) ?? 1
+      buy(bought, recipe, times, input.stapleIds)
       if (serving !== null) for (let i = 0; i < times; i++) basket.push(serving)
       continue
     }
@@ -376,6 +422,7 @@ export function suggestRecipes(input: SuggestInput): {
         score:
           scored.score +
           fits.get(scored)! +
+          usesUp(scored.recipe, bought).points +
           (saleFirst(scored) ? WEIGHTS.saleFirst.points : 0) +
           (scored.protein === null ? 0 : (taken.get(scored.protein) ?? 0) * WEIGHTS.repeatProtein),
       }))
@@ -387,15 +434,25 @@ export function suggestRecipes(input: SuggestInput): {
     const shown =
       replacement !== undefined && replacements.has(replacement) ? eligible.get(replacement)! : best
     take(shown.protein)
+    const { points, reasons } = usesUp(shown.recipe, bought)
+    if (input.asSet) buy(bought, shown.recipe, 1, input.stapleIds)
     const serving = input.asSet ? servingOf(shown.recipe) : null
     if (serving !== null) basket.push(serving)
-    chosen.push({ slot, score: shown === best ? best.score : shown.score + goalPoints(shown), shown })
+    chosen.push({
+      slot,
+      score: shown === best ? best.score : shown.score + goalPoints(shown) + points,
+      shown: { ...shown, reasons: [...reasons, ...shown.reasons.filter((reason) => reason !== NOTHING_TO_SAY)] },
+    })
+    if (chosen.at(-1)!.shown.reasons.length === 0) chosen.at(-1)!.shown.reasons.push(NOTHING_TO_SAY)
   }
 
   const onPage = new Set(chosen.map(({ shown }) => shown.recipe.id))
   const others = remaining
     .filter((scored) => !onPage.has(scored.recipe.id))
-    .map((scored) => ({ ...scored, score: scored.score + goalPoints(scored) }))
+    .map((scored) => ({
+      ...scored,
+      score: scored.score + goalPoints(scored) + usesUp(scored.recipe, bought).points,
+    }))
     .sort(compare)
   const suggestions = chosen.map(({ slot, score, shown }): Suggestion => ({
     id: shown.recipe.id,
