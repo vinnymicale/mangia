@@ -11,7 +11,7 @@ export type Meal = (typeof MEALS)[number]
 
 const MIN_WEEKS = 1
 const MAX_WEEKS = 12
-const DEFAULT_WEEKS = 2
+const DEFAULT_WEEKS = 1
 
 /**
  * The window lives in the URL, so a typo must not take the page down: every

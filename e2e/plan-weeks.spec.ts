@@ -68,7 +68,7 @@ test('names a past week as a favorite, finds it, and copies it with its days', a
 
 test('puts a quick add on several days and totals each day', async ({ page }) => {
   const shake = `Shake ${Date.now()}`
-  await page.goto('/plan')
+  await page.goto('/plan?weeks=2')
   const week = thisWeek(page)
   await week.getByRole('button', { name: 'New quick add' }).click()
   await week.getByLabel('Quick add name').fill(shake)

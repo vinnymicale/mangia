@@ -9,13 +9,13 @@ const DAY_MS = 86_400_000
  * back button works without any client state.
  */
 export default function WindowForm({ window }: { window: PlanWindow }) {
-  const previous = {
-    from: new Date(window.from.getTime() - 7 * DAY_MS),
-    weeks: window.weeks + 1,
-  }
+  // A week at a time, however many are on the page.
+  const step = (weeks: number) =>
+    planHref({ from: new Date(window.from.getTime() + weeks * 7 * DAY_MS), weeks: window.weeks })
 
   return (
-    <div className="flex flex-wrap items-end gap-4">
+    // Keyed, or the fields would keep the last week's values after a step.
+    <div key={planHref(window)} className="flex flex-wrap items-end gap-4">
       <form method="get" action="/plan" className="flex flex-wrap items-end gap-3">
         <div>
           <label className={label} htmlFor="from">
@@ -47,12 +47,14 @@ export default function WindowForm({ window }: { window: PlanWindow }) {
           Show
         </button>
       </form>
-      <Link
-        className="pb-2 text-[13px] text-(--color-ink-2) underline hover:text-(--color-ink)"
-        href={planHref(previous)}
-      >
-        Show previous week
-      </Link>
+      <nav aria-label="Week" className="flex gap-5 pb-2 text-[13px] text-(--color-ink-2)">
+        <Link className="underline hover:text-(--color-ink)" href={step(-1)}>
+          Previous week
+        </Link>
+        <Link className="underline hover:text-(--color-ink)" href={step(1)}>
+          Next week
+        </Link>
+      </nav>
     </div>
   )
 }

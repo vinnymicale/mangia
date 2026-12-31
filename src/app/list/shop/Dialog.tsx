@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useRef, type ReactNode } from 'react'
+import { Fragment, useId, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { button, card } from '@/components/ui'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,8 @@ export default function Dialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const headingId = useId()
+  // Counts closings: a new key drops whatever was typed, ready for next time.
+  const [opening, setOpening] = useState(0)
   const close = () => dialog.current?.close()
 
   return (
@@ -39,6 +41,7 @@ export default function Dialog({
       <dialog
         ref={dialog}
         aria-labelledby={headingId}
+        onClose={() => setOpening((count) => count + 1)}
         // A click that lands on the dialog itself, not its content, is a click
         // on the backdrop.
         onClick={(event) => {
@@ -64,7 +67,7 @@ export default function Dialog({
               <X className="size-4" aria-hidden />
             </button>
           </div>
-          {children(close)}
+          <Fragment key={opening}>{children(close)}</Fragment>
         </div>
       </dialog>
     </>

@@ -251,8 +251,9 @@ lifts the limit.
 - **What can I make?** — a tab on Recipes. List what you have and recipes are
   ranked on how much of them it covers, or name one thing, such as half a tub
   of ricotta, to see what uses it up. Staples never count as missing.
-- **Plan** — the weeks ahead: drop recipes and meals onto days. A recipe's name
-  opens it for the servings planned.
+- **Plan** — this week, or as many as you ask for: drop recipes and meals onto
+  days. A recipe's name opens it for the servings planned. **Print** puts each
+  week on a landscape sheet of its own, days by meals.
   **Past weeks** finds an earlier week by recipe, name or favorite and copies its
   recipes, with or without the days they were on. Each day is its own card, with a
   column per person and a row for breakfast, lunch, dinner and snacks. The last row

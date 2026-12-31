@@ -8,7 +8,9 @@ import { button, card } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import type { WeekRecipe } from '@/lib/db/plan'
 import type { WeekSide } from '@/lib/db/shoppingList'
-import PickRow, { type PickOption } from './PickRow'
+import PickRow from './PickRow'
+import type { BrowseRecipe } from './RecipeBrowser'
+import type { PickOption } from './SwapChoices'
 
 /**
  * The running tally. Beside the page on a wide screen; on a phone a bar along
@@ -19,6 +21,7 @@ export default function YourWeek({
   picks,
   sides,
   options,
+  library,
 }: {
   week: string
   picks: WeekRecipe[]
@@ -26,6 +29,8 @@ export default function YourWeek({
   sides: WeekSide[]
   /** What could take a pick's place, best first. */
   options: PickOption[]
+  /** Every recipe, to search for one that was not suggested. */
+  library: BrowseRecipe[]
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -111,6 +116,7 @@ export default function YourWeek({
                 pick={pick}
                 others={picks.filter((other) => other !== pick)}
                 options={options}
+                library={library}
               />
             ))}
           </ul>

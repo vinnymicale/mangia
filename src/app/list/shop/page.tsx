@@ -17,7 +17,7 @@ import { cn, formatMinutes } from '@/lib/utils'
 import AddRecipe from './AddRecipe'
 import GenerateWeek from './GenerateWeek'
 import GoalSwitch from './GoalSwitch'
-import RecipeBrowser from './RecipeBrowser'
+import RecipeBrowser, { type BrowseRecipe } from './RecipeBrowser'
 import SwapRecipe from './SwapRecipe'
 import YourWeek from './YourWeek'
 import { parseSwaps } from './swaps'
@@ -78,6 +78,15 @@ export default async function ShopPage({
     listQuickAdds(),
   ])
   const pickedIds = new Set(picks.map((pick) => pick.recipeId))
+  const library: BrowseRecipe[] = shop.library.map((recipe) => ({
+    id: recipe.id,
+    title: recipe.title,
+    servings: recipe.servings,
+    facts: factsOf(recipe, shop.goals),
+    tags: recipe.tags,
+    ingredients: recipe.ingredients,
+    picked: pickedIds.has(recipe.id),
+  }))
   const today = calendarDay(now)
   const days = daysOfWeek(weekStart)
   const warning = shop.flyer && flyerWarning(shop.flyer)
@@ -235,18 +244,7 @@ export default async function ShopPage({
             <h2 className={heading} id="all-recipes">
               All recipes
             </h2>
-            <RecipeBrowser
-              week={week}
-              recipes={shop.library.map((recipe) => ({
-                id: recipe.id,
-                title: recipe.title,
-                servings: recipe.servings,
-                facts: factsOf(recipe, shop.goals),
-                tags: recipe.tags,
-                ingredients: recipe.ingredients,
-                picked: pickedIds.has(recipe.id),
-              }))}
-            />
+            <RecipeBrowser week={week} recipes={library} />
           </section>
         </div>
 
@@ -259,6 +257,7 @@ export default async function ShopPage({
             title: recipe.title,
             facts: factsOf(recipe, shop.goals),
           }))}
+          library={library}
         />
       </div>
     </div>

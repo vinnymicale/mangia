@@ -100,6 +100,29 @@ test('sets goals, generates a week, and trades one pick for leftovers', async ({
     await page.getByRole('dialog').getByRole('button', { name: /^Swap in/ }).first().click()
     await expect(week.getByRole('status')).toHaveText('4 recipes picked')
 
+    // One that was searched for, by an ingredient, from everything there is.
+    const wanted = `Searched ${stamp}`
+    await request.post('/api/recipes', {
+      data: {
+        title: wanted, instructions: 'Cook.', servings: 2, tags: [],
+        ingredients: [{ quantity: 1, unit: null, ingredient: `oddment ${stamp}`, rawText: '1 oddment' }],
+      },
+    })
+    await page.reload()
+    await week.getByRole('button', { name: /^Swap .* in your week$/ }).first().click()
+    const search = page.getByRole('dialog').getByRole('searchbox')
+    await search.fill('nothing is called this')
+    await expect(page.getByRole('dialog').getByText('No other recipe matches that.')).toBeVisible()
+    await search.fill(`oddment ${stamp}`)
+    await expect(page.getByRole('dialog').getByRole('button', { name: /^Swap in/ })).toHaveCount(1)
+    await page.getByRole('button', { name: `Swap in ${wanted}` }).click()
+    await expect(week.getByRole('button', { name: `Swap ${wanted} in your week` })).toBeVisible()
+    await expect(week.getByRole('status')).toHaveText('4 recipes picked')
+    // The next time it opens, the search is empty again.
+    await week.getByRole('button', { name: `Swap ${wanted} in your week` }).click()
+    await expect(search).toHaveValue('')
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+
     // One for more of another: a recipe fewer, and as many places filled. Its own
     // week, since what gets generated can include recipes without servings.
     for (const { id, title } of dishes.slice(0, 2)) {

@@ -4,10 +4,10 @@ import { parsePlanWindow, planHref } from './window'
 const TODAY = new Date('2026-11-25T09:00:00Z') // a Wednesday
 
 describe('parsePlanWindow', () => {
-  it('defaults to the current week and two weeks', () => {
+  it('defaults to the current week alone', () => {
     expect(parsePlanWindow({}, TODAY)).toEqual({
       from: new Date('2026-11-23T00:00:00Z'),
-      weeks: 2,
+      weeks: 1,
     })
   })
 
@@ -30,10 +30,10 @@ describe('parsePlanWindow', () => {
   it.each([
     ['0', 1],
     ['-3', 1],
-    ['abc', 2],
-    ['', 2],
+    ['abc', 1],
+    ['', 1],
     ['999', 12],
-    ['2.7', 2],
+    ['2.7', 1],
   ])('clamps weeks=%s to %i', (weeks, expected) => {
     expect(parsePlanWindow({ weeks: weeks as string }, TODAY).weeks).toBe(expected)
   })

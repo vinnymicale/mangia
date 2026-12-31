@@ -119,13 +119,19 @@ test('names the weeks around today', async ({ page }) => {
   await page.goto('/plan')
   const headings = page.getByRole('heading', { level: 2 })
 
-  // The default window opens on the current week.
+  // The default window is the current week alone.
   await expect(headings.first()).toContainText('This week')
-  await expect(headings.nth(1)).toContainText('Next week')
+  await expect(headings).toHaveCount(1)
 
-  // Stepping back a week renames them rather than relabelling by position.
-  await page.getByRole('link', { name: 'Show previous week' }).click()
-  await expect(page.getByRole('heading', { level: 2 }).first()).toContainText('Last week')
+  // Stepping moves the window, and the date field with it.
+  await page.getByRole('link', { name: 'Next week' }).click()
+  await expect(headings).toHaveCount(1)
+  await expect(headings.first()).toContainText('Next week')
+  await expect(page.getByLabel('From')).toHaveValue(new URL(page.url()).searchParams.get('from')!)
+  await page.getByRole('link', { name: 'Previous week' }).click()
+  await expect(headings.first()).toContainText('This week')
+  await page.getByRole('link', { name: 'Previous week' }).click()
+  await expect(headings.first()).toContainText('Last week')
 
   // Far enough out the date carries it alone: with four weeks on screen the
   // fourth is two weeks ahead, where the phrase stops being easier to place
@@ -137,4 +143,29 @@ test('names the weeks around today', async ({ page }) => {
   expect(four[1]).toContain('Next week')
   expect(four[2]).not.toMatch(/week$/i)
   expect(four[3]).not.toMatch(/week$/i)
+})
+
+test('prints each week as a grid of its own, without the controls', async ({ page, request }) => {
+  const dish = `Printed ragu ${Date.now()}`
+  const from = '2031-06-02'
+  const item = await (
+    await request.post('/api/plan/items', {
+      data: { weekStart: from, name: dish, kind: 'manual', source: 'manual', servings: 2 },
+    })
+  ).json()
+  await request.post('/api/plan/slots', { data: { itemId: item.id, date: '2031-06-04', meal: 'dinner' } })
+
+  await page.goto(`/plan?from=${from}&weeks=2`)
+  await expect(page.getByRole('button', { name: 'Print', exact: true })).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
+
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByRole('table')).toHaveCount(2)
+  await expect(page.getByRole('row', { name: /^Wednesday/ }).first()).toContainText(dish)
+  await expect(page.getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(2)
+
+  await request.delete(`/api/plan/items/${item.id}`)
 })

@@ -210,4 +210,15 @@ input[type='checkbox'] { accent-color: var(--color-accent); }
     color: inherit;
     text-decoration: none;
   }
+
+  /* A planned week is wider than it is tall, and gets a sheet to itself. */
+  @page week { size: landscape; margin: 11mm; }
+
+  .print-week {
+    page: week;
+  }
+
+  .print-week + .print-week {
+    break-before: page;
+  }
 }

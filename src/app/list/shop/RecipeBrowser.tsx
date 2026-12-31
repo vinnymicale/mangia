@@ -6,6 +6,7 @@ import { button, card, field } from '@/components/ui'
 import { Select } from '@/components/Select'
 import { cn } from '@/lib/utils'
 import AddRecipe from './AddRecipe'
+import { matchesRecipe } from './match'
 
 export interface BrowseRecipe {
   id: string
@@ -30,12 +31,9 @@ export default function RecipeBrowser({ week, recipes }: { week: string; recipes
     () => [...new Set(recipes.flatMap((recipe) => recipe.tags))].sort((a, b) => a.localeCompare(b)),
     [recipes],
   )
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = recipes.filter((recipe) => {
-    if (tag !== '' && !recipe.tags.includes(tag)) return false
-    const text = [recipe.title, ...recipe.ingredients].join(' ').toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
+  const found = recipes.filter(
+    (recipe) => (tag === '' || recipe.tags.includes(tag)) && matchesRecipe(recipe, query),
+  )
 
   return (
     <div className="space-y-3">
