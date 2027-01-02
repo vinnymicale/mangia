@@ -37,6 +37,14 @@ function parseDay(raw: string): Date | null {
 const slug = (raw: string) =>
   raw.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
+/**
+ * The store's own search for a product. Flipp gives no product pages, and one
+ * entry often covers a whole range, which a search shows all of. A slash would
+ * end the address early.
+ */
+const searchUrl = (name: string) =>
+  `https://stopandshop.com/product-search/${encodeURIComponent(name.replace(/\//g, ' '))}`
+
 const toCents = (value: number) => Number(value.toFixed(2))
 const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`
 
@@ -118,7 +126,7 @@ function readItem(item: Item): Omit<ParsedFlyerItem, 'externalId'> | null {
           },
     percentOff,
     terms: total === null ? null : termsOf(after, story),
-    url: null,
+    url: searchUrl(name),
   }
 }
 

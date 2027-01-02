@@ -433,7 +433,7 @@ model FlyerItem {
   percentOff   Int?
   /// What the price depends on: "with digital coupon", "when you buy 2".
   terms        String?
-  /// The product's page on the store's site.
+  /// The product's page on the store's site, or a search for it there.
   url          String?
 
   flyer         Flyer              @relation(fields: [flyerId], references: [id], onDelete: Cascade)

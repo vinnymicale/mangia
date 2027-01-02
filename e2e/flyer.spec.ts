@@ -147,6 +147,10 @@ test('switches to Stop & Shop, and keeps each store and location apart', async (
     const deals = page.getByRole('region', { name: 'On sale for your recipes' })
     await expect(deals).toContainText('$2.49, 38% off, with digital coupon')
     await expect(deals).not.toContainText('Norwegian Salmon')
+    await expect(deals.getByRole('link', { name: /Stop & Shop Romaine Hearts/ })).toHaveAttribute(
+      'href',
+      'https://stopandshop.com/product-search/Stop%20%26%20Shop%20Romaine%20Hearts',
+    )
 
     // Planning and the list go by the same store.
     await page.goto('/list/shop')

@@ -38,6 +38,17 @@ describe('parseStopAndShop', () => {
     expect(sale(name)).toBe(expected)
   })
 
+  it('links each product to a search on the store’s site', () => {
+    expect(named('Stop & Shop Romaine Hearts')[0].url).toBe(
+      'https://stopandshop.com/product-search/Stop%20%26%20Shop%20Romaine%20Hearts',
+    )
+    const odd = parseStopAndShop({
+      ...fixture,
+      items: [{ ...fixture.items[0], name: '85% Lean Beef/Turkey?' }],
+    })
+    expect(odd.items[0].url).toBe('https://stopandshop.com/product-search/85%25%20Lean%20Beef%20Turkey%3F')
+  })
+
   it('ranks an offer without a price by what it is worth', () => {
     expect(named('Cheez-It Crackers')[0].percentOff).toBe(50)
     expect(named("Blueberries, Driscoll's Strawberries or Raspberries")[0].percentOff).toBe(33)

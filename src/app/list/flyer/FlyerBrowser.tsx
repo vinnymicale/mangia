@@ -18,8 +18,8 @@ const QUESTIONS = 'questions'
 const keyOf = (pair: FlyerPairView) => `${pair.externalId}:${pair.ingredientId}`
 
 /**
- * A product's name, leading to its page on the store's site for a picture and
- * the details. In a new tab, so as not to lose the place in the flyer.
+ * A product's name, leading to its page on the store's site, or a search there,
+ * for a picture and the details. In a new tab, so as not to lose the place in the flyer.
  */
 function ProductName({ name, url, store }: { name: string; url: string | null; store: StoreId }) {
   if (url === null) return name
