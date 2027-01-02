@@ -1,6 +1,6 @@
 import { db } from './client'
-import { MARKET_BASKET } from './flyer'
 import { comparePrepared, prepareIngredient, prepareProduct, type Verdict } from '@/lib/flyer/match'
+import type { StoreId } from '@/lib/flyer/stores'
 import type { FlyerItem } from '@/generated/prisma/client'
 
 export interface FlyerPairing {
@@ -83,7 +83,7 @@ export interface PairKey {
 export async function saveCookVerdict(
   key: PairKey,
   verdict: 'yes' | 'no',
-  store = MARKET_BASKET,
+  store: StoreId,
 ): Promise<boolean> {
   if ((await db.ingredient.count({ where: { id: key.ingredientId } })) === 0) return false
   await db.flyerMatch.upsert({
@@ -95,7 +95,7 @@ export async function saveCookVerdict(
 }
 
 /** Forgets an answer, so the rules decide again. */
-export async function clearVerdict(key: PairKey, store = MARKET_BASKET): Promise<void> {
+export async function clearVerdict(key: PairKey, store: StoreId): Promise<void> {
   await db.flyerMatch.deleteMany({ where: { store, ...key } })
 }
 
@@ -105,7 +105,7 @@ export async function clearVerdict(key: PairKey, store = MARKET_BASKET): Promise
  */
 export async function saveAiVerdicts(
   answers: (PairKey & { verdict: 'yes' | 'no' })[],
-  store = MARKET_BASKET,
+  store: StoreId,
 ): Promise<void> {
   await db.$transaction(
     answers.map(({ externalId, ingredientId, verdict }) =>

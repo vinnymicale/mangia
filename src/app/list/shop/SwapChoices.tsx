@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { field } from '@/components/ui'
 import type { WeekRecipe } from '@/lib/db/plan'
 import { cn } from '@/lib/utils'
-import { RecipeChoice } from './Dialog'
+import { RecipeChoice } from '../Dialog'
 import { matchesRecipe } from './match'
 import type { BrowseRecipe } from './RecipeBrowser'
 

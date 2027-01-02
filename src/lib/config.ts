@@ -3,6 +3,9 @@ import {
   DEFAULT_GEMINI_MODEL, DIET_PREFERENCES, SETTING_KEYS, PROVIDERS, parseList,
   type DietPreference, type SettingKey, type ProviderKind,
 } from './config-shared'
+import {
+  DEFAULT_STORE, chosenStore, isStoreId, parseLocation, type ChosenStore,
+} from './flyer/stores'
 import { getSettings, setSetting, clearSetting } from './db/settings'
 
 /**
@@ -53,6 +56,28 @@ const FLYER_URL = 'https://www.shopmarketbasket.com/wp-json/mb/v1/weekly-flyer'
 
 export function flyerUrl(): string {
   return process.env.MARKET_BASKET_FLYER_URL?.trim() || FLYER_URL
+}
+
+/**
+ * Flipp's own backend, which has the Stop & Shop flyer, and Stop & Shop's store
+ * directory. Both as undocumented as the above, and here for the same reasons.
+ */
+const FLIPP_URL = 'https://backflipp.wishabi.com/flipp'
+const STORE_DIRECTORY_URL = 'https://stores.stopandshop.com'
+
+export function flippUrl(): string {
+  return process.env.FLIPP_URL?.trim() || FLIPP_URL
+}
+
+export function storeDirectoryUrl(): string {
+  return process.env.STOP_AND_SHOP_STORES_URL?.trim() || STORE_DIRECTORY_URL
+}
+
+/** The store that prices, suggestions and sales come from. */
+export async function getChosenStore(): Promise<ChosenStore> {
+  const rows = await getSettings(['shop.store', 'shop.location'])
+  const id = rows['shop.store'] ?? DEFAULT_STORE
+  return chosenStore(isStoreId(id) ? id : DEFAULT_STORE, parseLocation(rows['shop.location'] ?? null))
 }
 
 const MODEL_DEFAULTS: Record<ProviderKind, string> = {
@@ -369,6 +394,12 @@ export async function applySettings(update: SettingUpdate): Promise<void> {
     }
     if (key === 'plan.suggestByGoals' && value !== 'on' && value !== 'off') {
       throw new Error('Suggesting by goals is either on or off.')
+    }
+    if (key === 'shop.store' && !isStoreId(value)) {
+      throw new Error(`Unknown store: ${value}`)
+    }
+    if (key === 'shop.location' && parseLocation(value) === null) {
+      throw new Error('That is not a store location.')
     }
     if (key === 'diet.prefer') {
       const unknown = parseList(value).find((part) => !isPreference(part))

@@ -1,13 +1,9 @@
 import { db } from './client'
+import { getChosenStore } from '@/lib/config'
 import type { ParsedFlyer, ParsedFlyerItem } from '@/lib/flyer/parse'
 import { flyerStatus, pickFlyer } from '@/lib/flyer/pick'
 import type { FlyerLoadResult } from '@/lib/flyer/flyer-shared'
-
-/**
- * The only store there is. A column rather than an assumption, so another can
- * be added later without a rewrite.
- */
-export const MARKET_BASKET = 'market-basket'
+import type { ChosenStore } from '@/lib/flyer/stores'
 
 /** Enough to look back a month or two; older prices are no use to anyone. */
 const KEEP_FLYERS = 4
@@ -22,23 +18,31 @@ function itemFields(item: ParsedFlyerItem) {
     unit: item.price?.unit ?? null,
     salePrice: item.price?.salePrice ?? null,
     regularPrice: item.price?.regularPrice ?? null,
-    percentOff: item.price?.percentOff ?? null,
+    percentOff: item.price?.percentOff ?? item.percentOff ?? null,
+    terms: item.terms ?? null,
     url: item.url,
   }
+}
+
+/** Only flyers for the chosen store and branch: another's prices are wrong here. */
+async function ofChosenStore() {
+  const { id, locationKey } = await getChosenStore()
+  return { store: id, location: locationKey }
 }
 
 /**
  * Stores a flyer, or updates it when the same one is loaded again. Items keep
  * their row ids across a reload, because shopping list lines point at them.
  */
-export async function saveFlyer(parsed: ParsedFlyer, store = MARKET_BASKET): Promise<FlyerLoadResult> {
+export async function saveFlyer(parsed: ParsedFlyer, from?: ChosenStore): Promise<FlyerLoadResult> {
   const { title, startsOn, endsOn } = parsed
+  const { id: store, locationKey: location } = from ?? (await getChosenStore())
 
   const id = await db.$transaction(
     async (tx) => {
       const flyer = await tx.flyer.upsert({
-        where: { store_startsOn_endsOn: { store, startsOn, endsOn } },
-        create: { store, title, startsOn, endsOn },
+        where: { store_location_startsOn_endsOn: { store, location, startsOn, endsOn } },
+        create: { store, location, title, startsOn, endsOn },
         update: { title, fetchedAt: new Date() },
       })
 
@@ -69,7 +73,7 @@ export async function saveFlyer(parsed: ParsedFlyer, store = MARKET_BASKET): Pro
       })
 
       const flyers = await tx.flyer.findMany({
-        where: { store },
+        where: { store, location },
         orderBy: { startsOn: 'desc' },
         select: { id: true },
       })
@@ -87,9 +91,9 @@ export async function saveFlyer(parsed: ParsedFlyer, store = MARKET_BASKET): Pro
 }
 
 /** The flyer to shop a week from, with its items and how it sits against it. */
-export async function getFlyerForWeek(weekStart: Date, today: Date, store = MARKET_BASKET) {
+export async function getFlyerForWeek(weekStart: Date, today: Date) {
   const flyers = await db.flyer.findMany({
-    where: { store },
+    where: await ofChosenStore(),
     select: { id: true, startsOn: true, endsOn: true },
   })
   const picked = pickFlyer(flyers, weekStart, today)
@@ -99,9 +103,9 @@ export async function getFlyerForWeek(weekStart: Date, today: Date, store = MARK
 }
 
 /** The newest flyer with everything in it, or null when none was ever loaded. */
-export async function getLatestFlyer(store = MARKET_BASKET) {
+export async function getLatestFlyer() {
   return db.flyer.findFirst({
-    where: { store },
+    where: await ofChosenStore(),
     orderBy: { startsOn: 'desc' },
     include: { items: { orderBy: { name: 'asc' } } },
   })

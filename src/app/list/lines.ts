@@ -1,5 +1,6 @@
 import { aisleOf, getShoppingList, listCurrentSales, listPlacements } from '@/lib/db/shoppingList'
 import { normalizeIngredientName } from '@/lib/db/ingredients'
+import { getChosenStore } from '@/lib/config'
 import { formatSale } from '@/lib/flyer/flyer-shared'
 import { formatTimes } from '@/lib/scale'
 import type { ShoppingItemView } from '@/components/ShoppingListView'
@@ -8,10 +9,11 @@ const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', t
 
 /** The list as both the screen and the printed page show it. */
 export async function getListLines() {
-  const [items, current, placed] = await Promise.all([
+  const [items, current, placed, store] = await Promise.all([
     getShoppingList(),
     listCurrentSales(new Date()),
     listPlacements(),
+    getChosenStore(),
   ])
 
   const lines = items.map((item): ShoppingItemView => {
@@ -50,5 +52,14 @@ export async function getListLines() {
       .filter((item) => !item.checked)
       .flatMap((item) => item.sources.map(({ recipe }) => [recipe.id, recipe] as const)),
   )
-  return { lines, recipes: [...recipes.values()] }
+  return {
+    lines,
+    recipes: [...recipes.values()],
+    store: {
+      // "Stop & Shop, 495 Southern Artery, Quincy, MA 02169"
+      label: [store.name, store.locationKey].filter(Boolean).join(', '),
+      ready: store.ready,
+      pricesUntil: current && DAY.format(current.endsOn),
+    },
+  }
 }

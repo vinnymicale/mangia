@@ -62,3 +62,42 @@ describe('saveFlyer', () => {
     expect((await getLatestFlyer())?.id).toBe(kept[3].id)
   })
 })
+
+describe('the chosen store', () => {
+  const QUINCY = JSON.stringify({ zip: '02169', address: { street: '495 Southern Artery', city: 'Quincy', state: 'MA' } })
+  const WOBURN = JSON.stringify({ zip: '01801' })
+
+  it('is the only one prices are read from, down to the branch', async () => {
+    const { applySettings, getChosenStore } = await import('@/lib/config')
+    const { getFlyerForWeek } = await import('./flyer')
+    const week = new Date('2026-12-14T00:00:00Z')
+    const seen = async () => [(await getLatestFlyer())?.id, (await getFlyerForWeek(week, week))?.id]
+
+    const basket = await saveFlyer(parsed())
+    await applySettings({ 'shop.store': 'stop-and-shop' })
+    expect((await getChosenStore()).ready).toBe(false)
+    expect(await seen()).toEqual([undefined, undefined])
+
+    await applySettings({ 'shop.location': QUINCY })
+    expect((await getChosenStore()).locationKey).toBe('495 Southern Artery, Quincy, MA 02169')
+    const quincy = await saveFlyer(parsed())
+    expect(await seen()).toEqual([quincy.id, quincy.id])
+
+    // The same dates at another branch are another flyer.
+    await applySettings({ 'shop.location': WOBURN })
+    expect(await seen()).toEqual([undefined, undefined])
+    const woburn = await saveFlyer(parsed())
+    expect(woburn.id).not.toBe(quincy.id)
+
+    await applySettings({ 'shop.location': QUINCY })
+    expect(await seen()).toEqual([quincy.id, quincy.id])
+    await applySettings({ 'shop.store': 'market-basket' })
+    expect(await seen()).toEqual([basket.id, basket.id])
+  })
+
+  it('refuses a store or location that is not one', async () => {
+    const { applySettings } = await import('@/lib/config')
+    await expect(applySettings({ 'shop.store': 'shaws' })).rejects.toThrow('Unknown store')
+    await expect(applySettings({ 'shop.location': '{"zip":"2169"}' })).rejects.toThrow('not a store location')
+  })
+})

@@ -10,6 +10,10 @@ export interface ParsedFlyerItem {
   priceText: string
   savingsText: string | null
   price: ParsedPrice | null
+  /** For an offer with a discount but no price. */
+  percentOff?: number | null
+  /** What the price depends on, such as a digital coupon. */
+  terms?: string | null
   /** Its page on the store's site. */
   url: string | null
 }

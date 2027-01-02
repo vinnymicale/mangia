@@ -99,6 +99,8 @@ restart.
 | `GOOGLE_DRIVE_BACKUP_INTERVAL_HOURS` | no | `24` | Hours between Google Drive backups. |
 | `USDA_API_KEY` | no | `DEMO_KEY` | FoodData Central key for nutrition estimates, free from [api.data.gov](https://api.data.gov/signup/). Without one the shared `DEMO_KEY` is used, limited to 30 lookups an hour. |
 | `MARKET_BASKET_FLYER_URL` | no | the store's own address | Where the weekly flyer is read from. Only needed if the store moves it. |
+| `FLIPP_URL` | no | Flipp's own address | Where the Stop & Shop flyer is read from. Only needed if it moves. |
+| `STOP_AND_SHOP_STORES_URL` | no | the store's own address | Where the list of Stop & Shop locations is read from. Only needed if it moves. |
 
 ## Develop
 
@@ -272,7 +274,7 @@ lifts the limit.
   into another aisle, which is remembered. Show it as added or by aisle, and
   **Export** asks whether any snacks are missing, then prints it in that order with
   the snacks in a section of their own.
-  **Plan this week's shop** loads the Market Basket flyer, lets you pick from
+  **Plan this week's shop** loads the Market Basket or Stop & Shop flyer, lets you pick from
   recipes that use what is on sale and fit your goals, or chooses the whole week
   for you, and puts them on the list with the prices marked. See [docs/weekly-shop.md](docs/weekly-shop.md).
 - **Diary** — every cook across all recipes: what was made lately, what gets

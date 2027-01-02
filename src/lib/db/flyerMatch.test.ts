@@ -77,7 +77,7 @@ describe('listFlyerPairings', () => {
   })
 
   it('takes a saved answer over the rules, and keeps it when the flyer is loaded again', async () => {
-    await matches.saveCookVerdict(await cauliflower(), 'yes')
+    await matches.saveCookVerdict(await cauliflower(), 'yes', 'market-basket')
     await flyers.saveFlyer(FLYER)
     expect(await pairings()).toContain('cauliflower florets | 1 | yes | cook')
 
@@ -88,14 +88,14 @@ describe('listFlyerPairings', () => {
   })
 
   it('goes back to the rules once an answer is cleared', async () => {
-    await matches.saveCookVerdict(await cauliflower(), 'no')
+    await matches.saveCookVerdict(await cauliflower(), 'no', 'market-basket')
     expect(await pairings()).toContain('cauliflower florets | 1 | no | cook')
-    await matches.clearVerdict(await cauliflower())
+    await matches.clearVerdict(await cauliflower(), 'market-basket')
     expect(await pairings()).toContain('cauliflower florets | 1 | maybe | rules')
   })
 
   it('refuses an answer about an ingredient that is gone', async () => {
-    expect(await matches.saveCookVerdict({ externalId: '1', ingredientId: 'nope' }, 'yes')).toBe(false)
+    expect(await matches.saveCookVerdict({ externalId: '1', ingredientId: 'nope' }, 'yes', 'market-basket')).toBe(false)
   })
 })
 
@@ -122,7 +122,7 @@ describe('judgeMaybes', () => {
 
   it('never replaces an answer the cook gave meanwhile', async () => {
     model(async () => {
-      await matches.saveCookVerdict(await cauliflower(), 'no')
+      await matches.saveCookVerdict(await cauliflower(), 'no', 'market-basket')
       return [true]
     })
     await judge.judgeMaybes()
@@ -133,7 +133,7 @@ describe('judgeMaybes', () => {
 describe('backup', () => {
   it('carries saved answers, and restoring does not overwrite newer ones', async () => {
     const { exportAll, importRecipeDocument } = await import('./transfer')
-    await matches.saveCookVerdict(await cauliflower(), 'yes')
+    await matches.saveCookVerdict(await cauliflower(), 'yes', 'market-basket')
     const doc = JSON.parse(JSON.stringify(await exportAll()))
     expect(doc.flyerMatches).toEqual([{
       store: 'market-basket', externalId: '1', ingredient: 'cauliflower florets', verdict: 'yes', decidedBy: 'cook',
@@ -144,7 +144,7 @@ describe('backup', () => {
     await importRecipeDocument({ ...doc, recipes: [], flyerMatches: [...doc.flyerMatches, { nope: 1 }] })
     expect(await pairings()).toContain('cauliflower florets | 1 | yes | cook')
 
-    await matches.saveCookVerdict(await cauliflower(), 'no')
+    await matches.saveCookVerdict(await cauliflower(), 'no', 'market-basket')
     await importRecipeDocument({ ...doc, recipes: [] })
     expect(await pairings()).toContain('cauliflower florets | 1 | no | cook')
   })

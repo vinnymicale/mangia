@@ -10,6 +10,7 @@ import {
   type FlyerPairView,
   type FlyerProductView,
 } from '@/lib/flyer/flyer-shared'
+import type { StoreId } from '@/lib/flyer/stores'
 
 /** The newest flyer as the Flyer tab shows it, or null when none was ever loaded. */
 export async function getFlyerPage() {
@@ -83,6 +84,7 @@ export async function getFlyerPage() {
   }))
 
   return {
+    store: flyer.store as StoreId,
     startsOn: flyer.startsOn,
     endsOn: flyer.endsOn,
     products,

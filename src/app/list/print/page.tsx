@@ -16,7 +16,7 @@ export default async function PrintListPage({
   searchParams: Promise<{ view?: string }>
 }) {
   const view = toListView((await searchParams).view)
-  const { lines } = await getListLines()
+  const { lines, store } = await getListLines()
   // Nobody needs paper to tell them about what is already bought.
   const left = lines.filter((line) => !line.checked)
   const bought = lines.length - left.length
@@ -38,6 +38,12 @@ export default async function PrintListPage({
           </h1>
           <p className="text-[12px] text-(--color-ink-2)">{TODAY.format(new Date())}</p>
         </header>
+
+        {left.some((line) => line.sale !== null) && (
+          <p className="mt-2 text-[12px] text-(--color-ink-2)">
+            Sale prices: {store.label}, until {store.pricesUntil}
+          </p>
+        )}
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <p className="text-[13px] text-(--color-ink-2)">

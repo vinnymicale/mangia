@@ -1,4 +1,4 @@
-# Planning a week's shop from the Market Basket flyer
+# Planning a week's shop from the store flyer
 
 See which recipes use what is on sale, choose some or have a week generated, and
 put them on the shopping list with the sale prices marked.
@@ -23,6 +23,22 @@ put them on the shopping list with the sale prices marked.
    With goals for two people, a recipe is judged on how well it suits both.
    With none, nothing changes. **Match macro goals**, beside **Suggested**, switches
    this off and back on. It applies to every week, and to generating one.
+
+## Choosing the store
+
+The bar at the top of the **Flyer** tab and of **Plan this week's shop** says which
+store the prices are from: **Market Basket** or **Stop & Shop**. The choice is saved for
+the whole household. Suggestions, generated weeks and sale prices on the
+shopping list all go by it.
+
+Stop & Shop's prices depend on the location, so choose yours the first time: search by
+town or street, or enter a ZIP code. Its address then shows in the bar, and above the
+shopping list. Each flyer is kept with the store and location it was loaded for, so
+changing either never shows another one's prices. Load the flyer again after choosing a
+new location. Market Basket's flyer is not listed by location.
+
+Some Stop & Shop prices have conditions, shown beside them: "with digital coupon", or
+"when you buy 2". An offer with no price, such as "Buy 1 get 1 free", is shown as it is.
 
 ## Each week
 
@@ -109,7 +125,7 @@ The **Flyer** tab on the **List** page shows the flyer on its own. Search it by
 ingredient or product, or unfold a section. **Add to list** puts one thing on
 the list. Under **On sale for your recipes**, press an ingredient to see the
 recipes that use it and add one of those instead. A product's name opens its page
-on the store's site, to see exactly what it is. **View on Market Basket** opens
+on Market Basket's site, to see exactly what it is. Stop & Shop's flyer has no such links. **View on** the store opens
 the flyer itself there.
 
 Bakery, Beer & Wine, Cheese Shoppe, Delicatessen, Market's Cafe, Market's Kitchen
@@ -158,10 +174,20 @@ https://www.shopmarketbasket.com/wp-json/mb/v1/weekly-flyer
 It is undocumented, so it can move or change without notice. If it moves, set
 `MARKET_BASKET_FLYER_URL` to the new address.
 
+Stop & Shop's site refuses automated requests, so its flyer comes from Flipp, which
+publishes it. Flipp goes by ZIP code, so Mangia sends the chosen location's. Each
+product is a request of its own, a few hundred in all, because only
+there does it say that a price is for two. This is undocumented as well. The list of
+locations is from `stores.stopandshop.com`. `FLIPP_URL` and `STOP_AND_SHOP_STORES_URL`
+change the two addresses.
+
+Flipp does not give departments, so Mangia guesses them from the names, and what it
+cannot guess is under **Other**.
+
 ### If the download fails
 
-Mangia does not retry or try to get around a refusal. It shows a paste box
-instead:
+Mangia does not try to get around a refusal. For Stop & Shop, try again later. For
+Market Basket it shows a paste box instead:
 
 1. Follow the link to the flyer data in your own browser.
 2. Select everything on the page and copy it.

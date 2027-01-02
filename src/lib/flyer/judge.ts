@@ -1,5 +1,6 @@
 import { getLatestFlyer } from '@/lib/db/flyer'
 import { listFlyerPairings, saveAiVerdicts } from '@/lib/db/flyerMatch'
+import type { StoreId } from '@/lib/flyer/stores'
 import { nutritionServices } from '@/lib/nutrition/services'
 
 const TIMEOUT_MS = 45_000
@@ -43,7 +44,7 @@ export async function judgeMaybes(): Promise<number> {
             verdict: answers[i] ? ('yes' as const) : ('no' as const),
           }],
     )
-    await saveAiVerdicts(settled, flyer.store)
+    await saveAiVerdicts(settled, flyer.store as StoreId)
     return settled.length
   } catch {
     return 0

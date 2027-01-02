@@ -20,6 +20,8 @@ export const SETTING_KEYS = [
   'drive.keepCount',
   'usda.apiKey',
   'plan.suggestByGoals',
+  'shop.store',
+  'shop.location',
   'diet.required',
   'diet.avoid',
   'diet.prefer',

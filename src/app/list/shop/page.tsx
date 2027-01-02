@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { BackLink, PageTitle, card } from '@/components/ui'
 import LoadFlyer from '@/app/list/flyer/LoadFlyer'
-import { flyerUrl } from '@/lib/config'
+import { flyerUrl, getChosenStore } from '@/lib/config'
 import { listMembers } from '@/lib/db/household'
 import { listDishes, listPreplan, usualMeals } from '@/lib/db/preplan'
 import { listQuickAdds } from '@/lib/db/quickAdds'
@@ -14,6 +14,7 @@ import { mealIsOver } from '@/lib/plan/autofill'
 import { cellKey, COOKED } from '@/lib/plan/meals'
 import { calendarDay, daysOfWeek, isoDay, parseIsoDay, startOfWeek, weekLabel } from '@/lib/plan/dates'
 import { cn, formatMinutes } from '@/lib/utils'
+import StoreBar from '../StoreBar'
 import AddRecipe from './AddRecipe'
 import GenerateWeek from './GenerateWeek'
 import GoalSwitch from './GoalSwitch'
@@ -66,7 +67,7 @@ export default async function ShopPage({
   const week = isoDay(weekStart)
   const weekAway = (weeks: number) => isoDay(new Date(weekStart.getTime() + weeks * 7 * 86_400_000))
 
-  const [picks, shop, replaceable, sides, preplan, dishes, usual, members, quickAdds] = await Promise.all([
+  const [picks, shop, replaceable, sides, preplan, dishes, usual, members, quickAdds, store] = await Promise.all([
     listWeekRecipes(weekStart),
     getShopSuggestions(weekStart, now, swaps),
     replaceableItems(weekStart, now),
@@ -76,6 +77,7 @@ export default async function ShopPage({
     usualMeals(),
     listMembers(),
     listQuickAdds(),
+    getChosenStore(),
   ])
   const pickedIds = new Set(picks.map((pick) => pick.recipeId))
   const library: BrowseRecipe[] = shop.library.map((recipe) => ({
@@ -104,6 +106,8 @@ export default async function ShopPage({
           Next week
         </Link>
       </nav>
+
+      <StoreBar store={store} />
 
       <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
         <div className="min-w-0 flex-1 space-y-10">
@@ -143,13 +147,16 @@ export default async function ShopPage({
               {shop.flyer ? (
                 <p className="text-sm">
                   <Link className="font-medium underline underline-offset-2" href="/list/flyer">
-                    Market Basket
+                    {store.name}
                   </Link>
                   , {formatFlyerDates(shop.flyer)}
                 </p>
               ) : (
                 <p className="text-sm text-(--color-ink-2)">
-                  No flyer loaded. Suggestions go by what you have not had lately.
+                  {store.ready
+                    ? `No ${store.name} flyer loaded for this ${store.location ? 'location' : 'store'}.`
+                    : 'Choose a location above to load its flyer.'}{' '}
+                  Suggestions go by what you have not had lately.
                 </p>
               )}
               {warning && <p className="mt-1.5 text-[13px] text-(--color-alert)">{warning}</p>}
@@ -161,9 +168,14 @@ export default async function ShopPage({
                   </Link>
                 </p>
               )}
-              <div className="mt-3">
-                <LoadFlyer url={flyerUrl()} />
-              </div>
+              {store.ready && (
+                <div className="mt-3">
+                  <LoadFlyer
+                    key={store.id + store.locationKey}
+                    url={store.id === 'market-basket' ? flyerUrl() : null}
+                  />
+                </div>
+              )}
             </section>
           </div>
 

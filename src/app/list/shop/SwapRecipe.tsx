@@ -3,7 +3,7 @@
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Swap } from '@/lib/plan/suggest'
-import Dialog, { RecipeChoice } from './Dialog'
+import Dialog, { RecipeChoice } from '../Dialog'
 import { shopHref } from './swaps'
 
 /**

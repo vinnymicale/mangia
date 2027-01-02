@@ -68,17 +68,21 @@ export interface PricedItem {
   unit: string | null
   salePrice: number | null
   percentOff: number | null
+  /** What has to be done to get it. */
+  terms?: string | null
 }
 
 /**
- * The sale price in one line: "$8.99/lb, 25% off". Falls back to the store's
+ * The sale price in one line: "$8.99/lb, 25% off, with digital coupon". Falls back to the store's
  * own words when the price could not be read.
  */
 export function formatSale(item: PricedItem): string {
   if (item.salePrice === null) return item.priceText || 'See store'
   const from = /& up/.test(item.priceText) ? 'from ' : ''
   const price = `${from}$${item.salePrice.toFixed(2)}${item.unit === 'pound' ? '/lb' : ''}`
-  return item.percentOff === null ? price : `${price}, ${item.percentOff}% off`
+  return [price, item.percentOff === null ? null : `${item.percentOff}% off`, item.terms]
+    .filter(Boolean)
+    .join(', ')
 }
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })

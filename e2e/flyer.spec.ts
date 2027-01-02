@@ -112,3 +112,57 @@ test('searches the flyer and adds products and recipes to the list from it', asy
   await expect(items.getByRole('listitem').filter({ hasText: 'Norwegian Salmon' })).toContainText('$8.99/lb, 25% off')
   await expect(items.getByText('pork tenderloin', { exact: true })).toBeVisible()
 })
+
+test('switches to Stop & Shop, and keeps each store and location apart', async ({ page, request }) => {
+  const basket = { data: { store: 'market-basket' } }
+  await request.put('/api/flyers/store', basket)
+  await addRecipe(request, `Romaine salad ${Date.now()}`, 'romaine hearts')
+  const at = (days: number) => new Date(Date.now() + days * 86_400_000)
+  await loadFlyer(request, { start_date: DAY.format(at(-3)), end_date: DAY.format(at(10)) })
+  const payload = {
+    ...JSON.parse(readFileSync('src/lib/flyer/__fixtures__/stop-and-shop.json', 'utf8')),
+    flyer: { name: 'Weekly Ad', valid_from: at(-2).toISOString(), valid_to: at(5).toISOString() },
+  }
+
+  try {
+    await page.goto('/list/flyer')
+    const store = page.getByRole('region', { name: 'Store' })
+    await expect(store.getByRole('radio', { name: 'Market Basket' })).toBeChecked()
+    await store.getByText('Stop & Shop', { exact: true }).click()
+    await expect(store.getByText('No location chosen')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Load this week’s flyer' })).toHaveCount(0)
+
+    // The store directory is refused here too, which leaves the ZIP code.
+    await store.getByRole('button', { name: 'Choose location' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Which Stop & Shop?' })
+    await dialog.getByLabel('Town or street').fill('Q')
+    await expect(dialog.getByRole('alert')).toContainText('use a ZIP code instead')
+    await dialog.getByLabel('Or just a ZIP code').fill('02169')
+    await dialog.getByRole('button', { name: 'Use ZIP code' }).click()
+    await expect(store.getByText('ZIP code 02169')).toBeVisible()
+    await expect(page.getByText('Load the Stop & Shop flyer to see what is on sale.')).toBeVisible()
+
+    expect((await request.post('/api/flyers/refresh', { data: { payload } })).ok()).toBe(true)
+    await page.reload()
+    const deals = page.getByRole('region', { name: 'On sale for your recipes' })
+    await expect(deals).toContainText('$2.49, 38% off, with digital coupon')
+    await expect(deals).not.toContainText('Norwegian Salmon')
+
+    // Planning and the list go by the same store.
+    await page.goto('/list/shop')
+    await expect(page.getByRole('region', { name: 'Store' }).getByText('ZIP code 02169')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Suggested' })).toContainText('with digital coupon')
+    await page.goto('/list')
+    await expect(page.getByRole('link', { name: 'Stop & Shop, ZIP code 02169' })).toBeVisible()
+
+    // Another location has none of these prices.
+    await request.put('/api/flyers/store', { data: { zip: '01801' } })
+    await page.goto('/list/flyer')
+    await expect(page.getByText('ZIP code 01801')).toBeVisible()
+    await expect(page.getByText('38% off')).toHaveCount(0)
+  } finally {
+    await request.put('/api/flyers/store', basket)
+  }
+  await page.goto('/list/flyer')
+  await expect(page.getByText(/^Market Basket, /)).toBeVisible()
+})

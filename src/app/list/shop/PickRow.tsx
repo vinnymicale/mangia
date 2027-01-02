@@ -6,7 +6,7 @@ import RemoveButton from '@/app/plan/RemoveButton'
 import { button } from '@/components/ui'
 import type { WeekRecipe } from '@/lib/db/plan'
 import { formatTimes } from '@/lib/scale'
-import Dialog from './Dialog'
+import Dialog from '../Dialog'
 import type { BrowseRecipe } from './RecipeBrowser'
 import SwapChoices, { type PickOption } from './SwapChoices'
 

@@ -6,6 +6,7 @@ import { ChevronRight, ExternalLink } from 'lucide-react'
 import { button, card, field } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import type { FlyerDealView, FlyerPairView, FlyerProductView } from '@/lib/flyer/flyer-shared'
+import { STORES, type StoreId } from '@/lib/flyer/stores'
 import AddItem from './AddItem'
 import DealRecipes from './DealRecipes'
 
@@ -20,14 +21,14 @@ const keyOf = (pair: FlyerPairView) => `${pair.externalId}:${pair.ingredientId}`
  * A product's name, leading to its page on the store's site for a picture and
  * the details. In a new tab, so as not to lose the place in the flyer.
  */
-function ProductName({ name, url }: { name: string; url: string | null }) {
+function ProductName({ name, url, store }: { name: string; url: string | null; store: StoreId }) {
   if (url === null) return name
   return (
     <a
       href={url}
       target="_blank"
       rel="noreferrer"
-      title="See it on the Market Basket site"
+      title={`See it on the ${STORES[store].name} site`}
       className="underline decoration-(--color-border-hi) underline-offset-2 hover:text-(--color-accent) hover:decoration-current"
     >
       {name}
@@ -38,12 +39,14 @@ function ProductName({ name, url }: { name: string; url: string | null }) {
 
 /** Everything in the flyer, to search, fold away and shop from. */
 export default function FlyerBrowser({
+  store,
   products,
   deals,
   questions,
   recipesListed,
   showQuestions,
 }: {
+  store: StoreId
   products: FlyerProductView[]
   deals: FlyerDealView[]
   /** Uncertain matches, and the ones already answered. */
@@ -98,7 +101,7 @@ export default function FlyerBrowser({
       const response = await fetch('/api/flyers/matches', {
         method: verdict === null ? 'DELETE' : 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ externalId, ingredientId, ...(verdict && { verdict }) }),
+        body: JSON.stringify({ store, externalId, ingredientId, ...(verdict && { verdict }) }),
       })
       if (!response.ok) throw new Error()
       startTransition(() => router.refresh())
@@ -204,7 +207,7 @@ export default function FlyerBrowser({
                     <ul>
                       {row.products.map((pair) => (
                         <li key={pair.externalId} className="mt-0.5 text-[13px] text-(--color-ink-2)">
-                          <ProductName name={pair.product} url={pair.url} />,{' '}
+                          <ProductName store={store} name={pair.product} url={pair.url} />,{' '}
                           <span className="tnum font-semibold text-(--color-accent)">{pair.sale}</span>{' '}
                           {answerButton(pair, 'Wrong match', 'no', true)}
                           {pair.description && <span className="block text-xs">{pair.description}</span>}
@@ -227,7 +230,7 @@ export default function FlyerBrowser({
               {items.map((item) => (
                 <li key={item.externalId} className="flex items-center gap-3 py-2 pr-3.5 pl-6">
                   <div className="min-w-0 flex-1 text-sm">
-                    <ProductName name={item.name} url={item.url} />
+                    <ProductName store={store} name={item.name} url={item.url} />
                     <p className="text-[13px] text-(--color-ink-2)">
                       <span className="tnum font-semibold text-(--color-accent)">{item.sale}</span>
                       {item.description && ` · ${item.description}`}
@@ -254,7 +257,7 @@ export default function FlyerBrowser({
                     <div className="min-w-0 flex-1 basis-56 text-sm">
                       <p>
                         Your recipes use <strong>{pair.ingredient}</strong>. Does{' '}
-                        <strong><ProductName name={pair.product} url={pair.url} /></strong> count?
+                        <strong><ProductName store={store} name={pair.product} url={pair.url} /></strong> count?
                       </p>
                       <p className="text-[13px] text-(--color-ink-2)">
                         {pair.sale}
@@ -280,7 +283,7 @@ export default function FlyerBrowser({
                       <div className="min-w-0 flex-1 text-sm">
                         {pair.ingredient}
                         <p className="text-[13px] text-(--color-ink-2)">
-                          <ProductName name={pair.product} url={pair.url} /> · {pair.decidedBy === 'cook' ? 'You' : 'The AI'} said{' '}
+                          <ProductName store={store} name={pair.product} url={pair.url} /> · {pair.decidedBy === 'cook' ? 'You' : 'The AI'} said{' '}
                           {pair.verdict}
                         </p>
                       </div>

@@ -400,8 +400,10 @@ model PlanSlot {
  */
 model Flyer {
   id        String      @id @default(cuid())
-  /// "market-basket" is the only store so far.
+  /// "market-basket" or "stop-and-shop".
   store     String
+  /// The branch it is for, as shown. Empty when the store's flyer names none.
+  location  String      @default("")
   title     String
   /// Both UTC midnight, and endsOn is the last day the prices hold.
   startsOn  DateTime
@@ -409,7 +411,7 @@ model Flyer {
   fetchedAt DateTime    @default(now())
   items     FlyerItem[]
 
-  @@unique([store, startsOn, endsOn])
+  @@unique([store, location, startsOn, endsOn])
 }
 
 model FlyerItem {
@@ -429,6 +431,8 @@ model FlyerItem {
   /// Null when the flyer does not say, or says something implausible.
   regularPrice Float?
   percentOff   Int?
+  /// What the price depends on: "with digital coupon", "when you buy 2".
+  terms        String?
   /// The product's page on the store's site.
   url          String?
 

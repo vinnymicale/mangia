@@ -1,3 +1,5 @@
+import Link from 'next/link'
+import { MapPin } from 'lucide-react'
 import { listPickableRecipes } from '@/lib/db/recipes'
 import { plannedWeeks } from '@/lib/db/plan'
 import { recipesOnList } from '@/lib/db/shoppingList'
@@ -21,7 +23,7 @@ export default async function ListPage({
 }: {
   searchParams: Promise<{ view?: string }>
 }) {
-  const [{ view }, { lines, recipes }, library, onList, quickAdds] = await Promise.all([
+  const [{ view }, { lines, recipes, store }, library, onList, quickAdds] = await Promise.all([
     searchParams,
     getListLines(),
     listPickableRecipes(),
@@ -53,6 +55,18 @@ export default async function ListPage({
   return (
     <>
       <PageTabs group="Shopping" current="/list" />
+      <p className="-mt-2 mb-6 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-(--color-ink-2)">
+        <MapPin className="size-4 shrink-0 text-(--color-accent)" aria-hidden />
+        Sale prices:
+        <Link className="font-semibold text-(--color-ink) underline underline-offset-2" href="/list/flyer">
+          {store.label}
+        </Link>
+        {!store.ready
+          ? '(no location chosen)'
+          : store.pricesUntil
+            ? `until ${store.pricesUntil}`
+            : '(no current flyer loaded)'}
+      </p>
       <div className="grid grid-cols-1 items-start gap-14 xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-12">
         <ShoppingListView
           items={lines}
