@@ -236,7 +236,10 @@ test('clears the whole list, once sure', async ({ page }) => {
 
 /** Drags a row's handle to the upper or lower part of whatever `to` finds once the drag is on. */
 async function dragTo(page: Page, name: string, to: Locator, part: 'top' | 'bottom') {
-  const from = (await page.getByRole('button', { name: `Move ${name}`, exact: true }).boundingBox())!
+  const handle = page.getByRole('button', { name: `Move ${name}`, exact: true })
+  // Pressed near the edge, the page scrolls by itself and `to` is not where it was measured.
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  const from = (await handle.boundingBox())!
   const x = from.x + from.width / 2
   await page.mouse.move(x, from.y + from.height / 2)
   await page.mouse.down()
